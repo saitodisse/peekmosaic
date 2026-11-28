@@ -117,7 +117,7 @@ rawText ──parseTab──► ParsedTab ──transposeParsedTab──► Pars
 The parse is column-based, exactly like the source: every token carries
 `startColumn` and `endColumn`, and a chord is drawn above the lyric line with
 `position: relative` plus a negative right margin, not by rewriting the text.
-The current parser reports `parserVersion` `2.2.11` and keeps `astVersion` at `2.2.2`.
+The current parser reports `parserVersion` `2.2.12` and keeps `astVersion` at `2.2.2`.
 A line containing only a parenthesized chord group can accompany the lyric
 below it. The parentheses are decorations, and the chords keep their columns.
 Standalone `|` markers divide chord rows into measures, including instrumental
@@ -230,8 +230,12 @@ The panel opens with the values kept in storage, and the store is split in two:
 A chart nobody has adjusted opens as written: the transposition starts from
 **zero** while the font size falls back to the last size used in another chart. Transposing one
 song therefore cannot follow into the next one, and returning to a song brings
-back what it had. The record of a chart is read once, when the chart reaches the
-screen, and written when a control of that chart moves.
+back what it had. The viewer reads a chart's record when it first needs the
+values and writes it when a control of that chart moves.
+
+The reading header shows the current font size, transposition in semitones, and
+played key. The Favorites table shows the song and artist alongside those values.
+It reads each chart's settings through the viewer without opening the chart.
 
 The table is the group **Current chart** of the panel: the fields listed there
 are the ones stored per chart (`SONG_FIELDS` in
@@ -244,6 +248,10 @@ response and notifies the host whenever the chart or the controls change. A
 record restored from storage only fills the controls the add-on has not reported
 yet, so a late or empty record cannot leave the panel out of step with the chart
 beside it.
+
+By default, the chart uses the PeekMosaic palette and follows the device's
+light or dark appearance. Pick a colour or apply a preset to set specific
+colours. Restore defaults to follow the system again.
 
 The four presets are the literal values of the AC viewer, so a chart can be
 compared between the two projects. A preset returns the values it rewrote, and
@@ -496,15 +504,18 @@ available. These values describe the collection date. The popular catalogue uses
 the imported all-time view count.
 
 In the catalogue's **Settings**, **Copy artists (A–Z)** and **Copy artists by
-total views** copy the entire local catalogue as tab-separated text. Both
-include artist, song count, and total views. Multiple versions or imports of
-the same title for an artist count as one song and use its highest recorded
-view count. Songs without source view counts contribute zero. Paste the
-result into a spreadsheet to use the three columns.
+total views** copy the entire local catalogue as tab-separated text. Each row
+includes the artist, total songs, total views, the original slug when available,
+the number of distinct imported versions, and a `true` or `false` favorite flag.
+The flag is true when any version by that artist is a local favorite. Multiple
+versions or imports of the same title for an artist count as one song and use
+its highest recorded view count. Songs without source view counts contribute
+zero. Paste the result into a spreadsheet to use the six columns.
 
 Use **Sort by** in the main catalogue, search results, or an artist list to rank charts
-by all-time views or list appearances, highest first. Charts missing the selected
-count follow charts with a known count. The add-on applies the order before
+by all-time views, list appearances, or the number of distinct imported versions,
+highest first. Charts missing the selected count follow charts with a known count.
+The add-on applies the order before
 pagination and stores one shared preference in browser localStorage. The default
 uses recency for the main catalogue, relevance for a search, and song title for
 an artist list. The search index
@@ -744,6 +755,8 @@ música da página de destino recebe o foco assim que seus dados aparecem.
 
 Na leitura de uma cifra, o painel abre recolhido a cada música: somente fonte e
 transposição aparecem em uma faixa compacta, e a cifra usa toda a largura.
+O cabeçalho mostra o tamanho da fonte em pixels e o tom em que a cifra está
+sendo tocada, já com a transposição restaurada.
 O botão discreto `Settings` expande as demais configurações no painel lateral;
 recolhê-lo devolve a largura à cifra sem alterar os valores dos controles.
 Em telas estreitas, o painel expandido continua empilhado conforme o layout
@@ -772,20 +785,28 @@ quebras de linha LF, CRLF e CR. Os espaços de alinhamento são preservados. O
 texto publicado e seu checksum permanecem originais; um rascunho só é gravado
 quando a pessoa escolhe salvá-lo.
 
+Na tela da cifra, `Ctrl+←` abre a versão anterior e `Ctrl+→` abre a próxima
+versão da mesma música. O atalho percorre as versões na ordem mostrada no
+cabeçalho e dá a volta nas duas extremidades.
+
 No menu **More** da cifra, **Copiar cifra no tom atual** copia letra e acordes
 em texto simples com a transposição aplicada. **Copiar diagnóstico (JSON)** copia
 o texto original completo, a saída em texto e HTML, as configurações usadas,
 os tons de origem e de destino, os diagnósticos do parser e as etapas de
 análise, transposição e preparação para comparar o resultado com a fonte.
 
-Use **Baixar diagnóstico (.json)** e abra a [página de depuração](https://www.peekmosaic.com/tab-renderer-debug)
-para reproduzir a renderização.
+**Abrir depuração** abre uma nova aba com o texto original da versão exibida.
+O texto passa pelo fragmento da URL, que o navegador não envia ao servidor.
+Para reproduzir a renderização com as configurações da leitura, use
+**Baixar diagnóstico (.json)** e importe o arquivo na
+[página de depuração](https://www.peekmosaic.com/tab-renderer-debug).
 A página também aceita o JSON colado. É possível trocar entre a cifra
 original e a entrada capturada, editar uma cifra completa ou informar apenas
 as linhas de acordes e letra de um compasso. A prévia e as etapas são
 recalculadas no navegador. O HTML capturado aparece como código para
 comparação.
 
-Para desenvolver o Tab Renderer, rode `pnpm dev:tab-renderer` na raiz e acesse
-`http://localhost:5310/tab-renderer-debug/`. O servidor recompila os arquivos
-ao salvar. Recarregue a página para testar o código recompilado.
+O comando `pnpm dev` inicia o depurador em paralelo em
+`http://localhost:5310/tab-renderer-debug/`. Para iniciar só o depurador, rode
+`pnpm dev:tab-renderer` na raiz. O servidor recompila os arquivos e atualiza a
+aba do depurador ao salvar, mantendo a cifra e os ajustes em uso.

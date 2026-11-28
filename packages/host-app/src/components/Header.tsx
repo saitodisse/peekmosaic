@@ -1,16 +1,17 @@
 import type { AddonInstance } from "@addons-poc/protocol";
-import { href, Link, ROUTES } from "../router";
+import { Link, ROUTES } from "../router";
 
 interface HeaderProps {
   addons: AddonInstance[];
   searchValue: string;
   searchDisabled?: boolean;
   searching?: boolean;
-  favoritesActive?: boolean;
+  activePage?: 'home' | 'favorites' | 'settings';
   searchLabel?: string;
   onSearchValueChange: (value: string) => void;
   onSearch: (value: string) => void;
   onClearSearch: () => void;
+  onBrandNavigate: () => void;
   onSettingsNavigate?: () => void;
 }
 
@@ -19,21 +20,34 @@ export function Header({
   searchValue,
   searchDisabled = false,
   searching = false,
-  favoritesActive = false,
-  searchLabel = "Search add-ons",
+  activePage,
+  searchLabel = "Buscar música ou artista",
   onSearchValueChange,
   onSearch,
   onClearSearch,
+  onBrandNavigate,
   onSettingsNavigate,
 }: HeaderProps) {
-  const readyCount = addons.filter((addon) => addon.status === "ready").length;
   const errorCount = addons.filter((addon) => addon.status === "error").length;
 
   return (
-    <header className="host-site-header">
+    <header className="host-site-header" lang="pt-BR">
       <div className="host-header-inner">
-        <a className="host-brand" href={href(ROUTES.home)} aria-label="PeekMosaic home">
-          <img src="/peekmosaic-logo-horizontal.svg" alt="PeekMosaic.com" width="180" height="65" />
+        <a
+          className="host-brand"
+          href={ROUTES.home}
+          aria-label="PeekMosaic, início"
+          onClick={(event) => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onBrandNavigate();
+          }}
+        >
+          <picture>
+            <source srcSet="/logos/peek-olhos-dark.svg" media="(prefers-color-scheme: dark)" />
+            <img src="/logos/peek-olhos-light.svg" alt="" width="80" height="35" />
+          </picture>
+          <span>PeekMosaic</span>
         </a>
 
         <form
@@ -60,39 +74,31 @@ export function Header({
                 onSearchValueChange(value);
                 if (!value) onClearSearch();
               }}
-              placeholder={`${searchLabel}…`}
+              placeholder={searchLabel}
               aria-keyshortcuts="Enter Escape"
               disabled={searchDisabled}
             />
             <button
               type="submit"
               className="host-header-search-submit"
-              aria-label="Search"
-              title="Search"
+              aria-label="Buscar"
+              title="Buscar"
               disabled={searchDisabled}
               data-searching={searching || undefined}
             >
-              {searching ? "…" : "↵"}
+              {searching ? "Buscando…" : "Buscar"}
             </button>
           </div>
-          <span className="host-header-search-hint">
-            Enter or click ↵ to search · Esc to return or clear
-          </span>
         </form>
 
         <div className="host-header-actions">
-          <div className="host-addon-status" aria-label={`${readyCount} active add-ons${errorCount ? `, ${errorCount} errors` : ""}`}>
-            <span className="host-addon-status-active">● {readyCount} active</span>
-            {errorCount > 0 && <span className="host-addon-status-error">● {errorCount} error(s)</span>}
-          </div>
-
-          <nav aria-label="Main navigation" className="host-header-nav">
-            <Link to={ROUTES.home} className="host-header-link">Start</Link>
-            <Link to={ROUTES.favorites} className="host-header-link" aria-current={favoritesActive ? 'page' : undefined}>
-              <span aria-hidden="true">★</span> Favoritas
+          <nav aria-label="Navegação principal" className="host-header-nav">
+            <Link to={ROUTES.home} className="host-header-link" aria-current={activePage === 'home' ? 'page' : undefined}>Início</Link>
+            <Link to={ROUTES.favorites} className="host-header-link" aria-current={activePage === 'favorites' ? 'page' : undefined}>
+              <span aria-hidden="true">☆</span> Favoritas
             </Link>
-            <Link to={ROUTES.settings} onNavigate={onSettingsNavigate} className="host-header-link host-header-settings-link">
-              <span aria-hidden="true">⚙</span> Settings
+            <Link to={ROUTES.settings} onNavigate={onSettingsNavigate} className="host-header-link" aria-current={activePage === 'settings' ? 'page' : undefined}>
+              Configurações{errorCount > 0 && <span className="host-addon-status-error" aria-label={`${errorCount} complementos com erro`}>({errorCount})</span>}
             </Link>
           </nav>
         </div>

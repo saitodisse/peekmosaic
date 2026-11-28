@@ -109,7 +109,7 @@ describe('manifest', () => {
   it('declares one outgoing route per catalogue call it makes', () => {
     const outgoing = manifest.contract.http.filter((entry) => entry.direction === 'outgoing');
     expect(outgoing.map((entry) => entry.id)).toEqual(['catalog-list', 'catalog-text', 'catalog-content']);
-    expect(outgoing.every((entry) => entry.origin === 'https://addons-poc-release-1-21-0.vercel.app')).toBe(true);
+    expect(outgoing.every((entry) => entry.origin === 'https://addons-poc-release-1-22-0.vercel.app')).toBe(true);
   });
 
   it('groups every control for the panel', () => {
@@ -185,7 +185,7 @@ describe('service contract', () => {
     expect(rendered.playedChords).toEqual(['A', 'E']);
     expect(rendered.shapeKey).toBe('A');
     expect(rendered.html).toContain('data-tab-root');
-    expect(rendered.parserVersion).toBe('2.2.11');
+    expect(rendered.parserVersion).toBe('2.2.12');
   });
 
   it('rejects a call that breaks the declared input', () => {
@@ -244,7 +244,7 @@ describe('tab behaviour with a chart', () => {
     expect(html).toContain('tab-styled-section');
     expect(response.body).toContain('Rows and rows of lanterns');
     expect(itemValue(response, 'Played as')).toBe('G · D');
-    expect(itemValue(response, 'Parser')).toBe('tab-renderer 2.2.11');
+    expect(itemValue(response, 'Parser')).toBe('tab-renderer 2.2.12');
   });
 
   it('renders again from the values of the panel', async () => {
@@ -337,6 +337,29 @@ describe('tab behaviour with a chart', () => {
     expect(itemValue(other, 'Transpose')).toBe('original');
   });
 
+  it('reads the saved settings of a favorite without making it the active chart', async () => {
+    const store = createMemoryStore();
+    await store.set('chords-viewer:song:harbor-light', { fontSize: 21, transposeNumber: -1 });
+    const { tab, registry } = createReadyTab(store);
+    await tab.run!('load', { text: CHART_TEXT, chart: 'active' });
+    await tab.run!('apply', { transposeNumber: '2', fontSize: '25' });
+    const activeChart = store.map.get('chords-viewer:chart');
+    const payload = {
+      id: 'harbor-light', title: 'Harbor Light', musicalWork: { artistName: 'Mare Alta' },
+      playableVersion: { key: 'G' }, notation: { format: 'chord-over-lyrics' }, content: { text: CHART_TEXT },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(payload)));
+    try {
+      const provider = registry.get(CONTENT_VIEW_SERVICE) as ChartContentViewProvider;
+      const details = await provider.readingDetails({ url: 'http://localhost:5295/text/chart/harbor-light/content.txt' });
+      expect(details).toEqual({ title: 'Harbor Light', artist: 'Mare Alta', key: 'Gb', transposeNumber: -1, fontSize: 21 });
+      expect(store.map.get('chords-viewer:chart')).toEqual(activeChart);
+      expect((await tab.getSnapshot!() as ResponseWithView).values).toMatchObject({ transposeNumber: '2', fontSize: '25' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('tells the host when the chart or the controls change', async () => {
     const { tab } = createReadyTab();
     let notified = 0;
@@ -388,7 +411,7 @@ describe('tab behaviour with a chart', () => {
     const response = await tab.run!('inspect', {}) as ResponseWithView;
     expect(response.status).toBe('info');
     expect(response.body).toContain('"chordsFound"');
-    expect(response.body).toContain('"parserVersion": "2.2.11"');
+    expect(response.body).toContain('"parserVersion": "2.2.12"');
     expect(response.view).toBeUndefined();
     expect(itemValue(response, 'Chords found')).toBe('G · D');
   });
@@ -400,13 +423,30 @@ describe('tab behaviour with a chart', () => {
     await tab.run!('preset-light', {});
     const restored = await tab.run!('reset', {}) as ResponseWithView;
     expect(itemValue(restored, 'Transpose')).toBe('original');
-    expect(itemValue(restored, 'Colors')).toBe('chord #5884fe · lyric #d1dff5 · page #292623');
+    expect(itemValue(restored, 'Colors')).toBe('chord system · lyric system · page system');
     expect(restored.values?.transposeNumber).toBe('0');
-    expect(restored.values?.chordColor).toBe('#5884fe');
+    expect(restored.values?.chordColor).toBe('system');
   });
 });
 
 describe('storage', () => {
+  it('follows the system for stored defaults and keeps a custom colour palette', async () => {
+    const legacyPalette = {
+      chordColor: '#5884fe',
+      lyricColor: '#d1dff5',
+      sectionTitleColor: '#8899aa',
+      backgroundColor: '#292623',
+    };
+    const store = createMemoryStore();
+    store.map.set('chords-viewer:settings', { ...legacyPalette, lineHeight: 0.22 });
+    const defaults = await createReadyTab(store).tab.getSnapshot!();
+    expect(defaults.values).toMatchObject({ chordColor: 'system', backgroundColor: 'system', lineHeight: '0.22' });
+
+    store.map.set('chords-viewer:settings', { ...legacyPalette, chordColor: '#123456' });
+    const custom = await createReadyTab(store).tab.getSnapshot!();
+    expect(custom.values).toMatchObject({ chordColor: '#123456', backgroundColor: '#292623' });
+  });
+
   it('keeps the controls and the chart for the next tab', async () => {
     const store = createMemoryStore();
     const first = createReadyTab(store);

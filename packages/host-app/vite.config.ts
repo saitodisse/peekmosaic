@@ -1,15 +1,28 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   plugins: [react(), {
+    name: 'local-addon-reload',
+    apply: 'serve',
+    configureServer(server) {
+      const directory = fileURLToPath(new URL('../../temp/dev-addon-ready', import.meta.url));
+      mkdirSync(directory, { recursive: true });
+      const reload = (file: string) => {
+        if (dirname(file) === directory) server.ws.send({ type: 'full-reload', path: '*' });
+      };
+      server.watcher.add(directory).on('add', reload).on('change', reload);
+    },
+  }, {
     name: 'offline-application',
     apply: 'build',
     generateBundle(_options, bundle) {
       const files = Object.keys(bundle).filter((name) => !name.endsWith('.map'));
-      const brandAssets = ['/peekmosaic-icon.svg', '/peekmosaic-logo-horizontal.svg', '/peekmosaic-app-icon-1024.png'];
+      const brandAssets = ['/peekmosaic-icon.svg', '/logos/main.png', '/logos/peek-olhos-light.svg', '/logos/peek-olhos-dark.svg', '/peekmosaic-app-icon-1024.png'];
       const assets = ['/index.html', '/manifest.webmanifest', ...brandAssets, ...files.map((name) => `/${name}`)];
       const hash = createHash('sha256').update(Object.values(bundle).map((entry) => entry.type === 'chunk' ? entry.code : String(entry.source)).join(''));
       for (const name of brandAssets) hash.update(readFileSync(new URL(`./public${name}`, import.meta.url)));

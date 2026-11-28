@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { readViewClipboard, requestContentView, type ContentViewProvider, type ContentViewResult } from '../content-view';
+import { formatTranspose, readViewClipboard, requestContentView, type ContentViewProvider, type ContentViewResult } from '../content-view';
 import { requestContentEditor, supportsContentEditor, type ContentEditorProvider } from '../content-editor';
 import type { AddonInstance } from '@addons-poc/protocol';
 import { AddonControlPanel } from './AddonControlPanel';
@@ -12,6 +12,7 @@ import { renderedHtml } from '../tab-view';
 import { useAddonTab } from './useAddonTab';
 import { href, navigate, resultRoute, ROUTES } from '../router';
 import {
+  contentJsonUrlFromContentUrl,
   fetchSearchResultContent,
   fetchSearchResultDetails,
   type SearchResultDetails,
@@ -184,18 +185,32 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const readingStatusTarget = typeof document === 'undefined' ? null : document.getElementById('host-reading-status');
   const responseItems = controller.response?.items;
   const responseSource = responseItems?.find((item) => item.label === 'Source')?.value;
-  const playableVersion = details?.body.playableVersion;
-  const statistics = playableVersion && typeof playableVersion === 'object' && 'statistics' in playableVersion
-    ? playableVersion.statistics : undefined;
-  const declaredKey = playableVersion && typeof playableVersion === 'object' && 'key' in playableVersion
-    ? textValue(playableVersion.key) : undefined;
-  const responseKey = declaredKey && responseSource === contentUrl?.replace(/\/content\.txt(?=$|[?#])/u, '/content.json')
+  const responseMatchesChart = contentUrl !== null && responseSource === contentJsonUrlFromContentUrl(contentUrl);
+  const responseKey = responseMatchesChart
     ? responseItems?.find((item) => item.label === 'Keys')?.value.match(/^([^\s?]+) played$/u)?.[1]
     : undefined;
+  const responseFont = responseMatchesChart && canAdjustFontSize ? Number(controller.response?.values?.fontSize) : NaN;
+  const responseTranspose = responseMatchesChart && canTranspose
+    ? Number(controller.response?.values?.transposeNumber || NaN)
+    : NaN;
+  const data = details?.body;
+  const playableVersion = data?.playableVersion;
+  const statistics = playableVersion && typeof playableVersion === 'object' && 'statistics' in playableVersion
+    ? playableVersion.statistics : undefined;
+  const versionData = data?.contentVersions;
+  const versions = useMemo(() => (Array.isArray(versionData) ? versionData : []).flatMap((value: unknown) => {
+    if (!value || typeof value !== 'object') return [];
+    const version = value as Record<string, unknown>;
+    const label = textValue(version.label);
+    const url = httpUrl(version.url);
+    return label && url ? [{ label, url, current: version.current === true }] : [];
+  }), [versionData]);
+  const currentVersionIndex = versions.findIndex((version) => version.current);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const isHorizontalArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+      if (event.altKey || event.metaKey || (event.ctrlKey && (!isHorizontalArrow || event.shiftKey))) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         if (onBackToResults) onBackToResults();
@@ -203,18 +218,24 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
         return;
       }
       if (editing) return;
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        const target = event.target instanceof Element ? event.target : null;
-        if (target?.closest('input, textarea, select, button, [contenteditable="true"]')) return;
-        const destination = event.key === 'ArrowLeft' ? previousResultUrl : nextResultUrl;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, textarea, select, button, [contenteditable]:not([contenteditable="false"])')) return;
+      if (isHorizontalArrow) {
+        const goingBack = event.key === 'ArrowLeft';
+        if (event.ctrlKey) {
+          if (event.defaultPrevented || loading || currentVersionIndex < 0 || versions.length < 2) return;
+          const index = (currentVersionIndex + (goingBack ? -1 : 1) + versions.length) % versions.length;
+          event.preventDefault();
+          navigate(resultRoute(versions[index]!.url, fromFavorites));
+          return;
+        }
+        const destination = goingBack ? previousResultUrl : nextResultUrl;
         if (!destination) return;
         event.preventDefault();
         navigate(resultRoute(destination));
         return;
       }
       if (!renderedView) return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('input, textarea, select, button, [contenteditable="true"]')) return;
 
       if ((event.key === '-' || event.key === '=' || event.key === '+') && canAdjustFontSize && fontField) {
         const min = fontField.type === 'range' ? fontField.min ?? 10 : 10;
@@ -240,7 +261,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [canAdjustFontSize, canTranspose, controller, editing, fontField, nextResultUrl, onBackToResults, previousResultUrl, renderedView, transposeField]);
+  }, [canAdjustFontSize, canTranspose, controller, currentVersionIndex, editing, fontField, fromFavorites, loading, nextResultUrl, onBackToResults, previousResultUrl, renderedView, transposeField, versions]);
 
   useEffect(() => {
     let active = true;
@@ -348,7 +369,6 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     return () => { active = false; };
   }, [contentUrl, editing, editorProvider, editorRequest, loadView]);
 
-  const data = details?.body;
   const relationsUrl = httpUrl(data?.artistRelationsUrl);
   const artistRelations = relationsUrl && contentUrl && new URL(relationsUrl).origin === new URL(contentUrl).origin
     ? <ArtistRelations key={relationsUrl} url={relationsUrl} fetchResource={fetchResource} onArtistSearch={onArtistSearch} />
@@ -356,6 +376,11 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const title = plainTextValue(data?.displaytitle) ?? plainTextValue(data?.title) ?? plainTextValue(data?.id) ?? result?.name ?? 'Article';
   const renderedTitle = (editing ? editorView?.title : undefined) ?? renderedView?.title ?? result?.name ?? title;
   const clipboard = editing ? undefined : renderedView?.clipboard;
+  const debugUrl = useMemo(() => {
+    if (typeof originalText !== 'string') return undefined;
+    const page = import.meta.env.DEV ? 'http://localhost:5310/tab-renderer-debug/' : '/tab-renderer-debug';
+    return `${page}#${new URLSearchParams({ chart: originalText })}`;
+  }, [originalText]);
 
   function renderDiagnosticsJson(): string {
     if (!renderedView || !clipboard || typeof originalText !== 'string') {
@@ -392,13 +417,6 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     const label = plainTextValue(item.label);
     const url = httpUrl(item.url);
     return label && url ? [{ label, url }] : [];
-  });
-  const versions = (Array.isArray(data?.contentVersions) ? data.contentVersions : []).flatMap((value: unknown) => {
-    if (!value || typeof value !== 'object') return [];
-    const version = value as Record<string, unknown>;
-    const label = textValue(version.label);
-    const url = httpUrl(version.url);
-    return label && url ? [{ label, url, current: version.current === true }] : [];
   });
   const versionLinks = versions.length > 1 && (
     <nav className="host-article-versions" aria-label="Versões da música">
@@ -457,9 +475,19 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
       {readingStatusTarget && !loading && !error && showReadingStatus && createPortal(
         <div className="host-reading-status" aria-label="Reading settings">
           <span className="host-reading-status-title">{renderedTitle}</span>
+          {Number.isFinite(responseFont) && responseFont > 0 && <span className="host-reading-status-item">
+            <span>Font size</span>
+            <output key={responseFont} className="host-reading-status-value" aria-label="Font size">{responseFont} px</output>
+          </span>}
+          {Number.isInteger(responseTranspose) && <span className="host-reading-status-item">
+            <span>Transpose</span>
+            <output key={responseTranspose} className="host-reading-status-value" aria-label="Transpose (semitones)">
+              {formatTranspose(responseTranspose)}
+            </output>
+          </span>}
           {responseKey && <span className="host-reading-status-item">
             <span>Key</span>
-            <output key={`key-${responseKey}`} className="host-reading-status-value">{responseKey}</output>
+            <output key={responseKey} className="host-reading-status-value" aria-label="Key">{responseKey}</output>
           </span>}
           {favoriteButton}
         </div>, readingStatusTarget,
@@ -541,14 +569,14 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
                     >
                       Baixar diagnóstico (.json)
                     </button>
-                    <a
+                    {debugUrl && <a
                       className="host-article-original-link"
-                      href={import.meta.env.DEV ? 'http://localhost:5310/tab-renderer-debug/' : '/tab-renderer-debug'}
+                      href={debugUrl}
                       target="_blank"
                       rel="noopener"
                     >
                       Abrir depuração ↗
-                    </a>
+                    </a>}
                   </>}
                   {copyStatus && <span role="status">{copyStatus}</span>}
                   {contentUrl && (

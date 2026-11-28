@@ -4,7 +4,7 @@ Imagine an application that gains new capabilities without being rebuilt every t
 
 The GitHub repository and product are now named **PeekMosaic**; the repository was originally called `addons-app-poc`. Published protocol and add-on package identities remain stable for compatibility. The production host is [www.peekmosaic.com](https://www.peekmosaic.com); [peekmosaic.com](https://peekmosaic.com) redirects to it. Settings uses branded routes such as `www.peekmosaic.com/addons/1.17.2/chord-catalog/manifest.json`; each route proxies to its fixed, versioned release project. The original `addons-poc-release-<version>.vercel.app` addresses stay active for older installs and manifests. This is a proof of concept, or **POC**: a small, runnable, testable laboratory created to find out whether an architecture works before taking it to a real product.
 
-The host's visual theme follows the PeekMosaic mark: midnight navy surfaces, vivid violet for the open add-on box, cyan for interactive highlights, and amber for small calls to action. The host uses `peekmosaic-logo-horizontal.svg` in its header, `peekmosaic-icon.svg` for the browser icon, and `peekmosaic-app-icon-1024.png` for installed app icons. The vertical SVG and 4096-pixel PNG remain available for larger brand placements.
+PeekMosaic follows the device's light or dark appearance using charcoal blue, verdigris, tuscan sun, sandy brown, and burnt peach. The host uses `peekmosaic-logo-horizontal.svg` in its header, `peekmosaic-icon.svg` for the browser icon, and `peekmosaic-app-icon-1024.png` for installed app icons. The vertical SVG and 4096-pixel PNG remain available for larger brand placements.
 
 ## The problem we want to solve
 
@@ -63,6 +63,11 @@ The command starts the host at `http://localhost:5280`, one HTTP server, and thr
 
 The in-process add-ons use ports `5305`, `5308`, and `5309`. For example, `http://localhost:5305/manifest.json` publishes the chord viewer, and `http://localhost:5309/manifest.json` publishes the chord editor. Each in-process add-on can be run separately with `pnpm --filter @addons/<name> serve`.
 
+`pnpm dev` also starts the Tab Renderer debugger at `http://localhost:5310/tab-renderer-debug/`.
+The host uses Vite's automatic updates. Saving an add-on source file rebuilds and restarts its
+local server, then reloads the host tab so it loads the new bundle. The debugger rebuilds and
+reloads its own tab when its source files change.
+
 In WSL2, open `http://localhost:5280` manually in the Windows browser. The server already listens on `0.0.0.0`, and the script avoids trying to open a browser inside Linux.
 
 To stop the processes started by development mode:
@@ -77,6 +82,7 @@ pnpm kill-all
 |---|---|
 | `pnpm dev:host` | Starts only the host |
 | `pnpm dev:addons` | Starts only the chord add-on servers |
+| `pnpm dev:tab-renderer` | Starts only the Tab Renderer debugger |
 | `pnpm --filter @addons/addon-chord-viewer serve` | Bundles and serves only the chord viewer on `5305` |
 | `pnpm test` | Runs tests for all packages |
 | `pnpm build:host` | Creates the host production build |

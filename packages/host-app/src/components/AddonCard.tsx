@@ -36,9 +36,9 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
   return (
     <div className="host-addon-card" style={{
       padding: '12px 16px',
-      border: '1px solid rgba(255,255,255,0.1)',
+      border: '1px solid var(--pm-border)',
       borderRadius: 8,
-      background: 'rgba(255,255,255,0.03)',
+      background: 'var(--pm-subtle)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
       <button
@@ -52,48 +52,48 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
           height: 8,
           flex: '0 0 auto',
           borderRadius: '50%',
-          background: enabled ? '#22c55e' : '#64748b',
+          background: enabled ? 'var(--pm-success)' : 'var(--pm-muted)',
         }} />
-        <strong style={{ color: '#f1f5f9', fontSize: 13, whiteSpace: 'nowrap' }}>{addon.manifest.name}</strong>
-        <span style={{ color: '#64748b', fontSize: 12, whiteSpace: 'nowrap' }}>v{addon.manifest.version}</span>
+        <strong style={{ color: 'var(--pm-text)', fontSize: 'max(14px, 1.21875rem)', whiteSpace: 'nowrap' }}>{addon.manifest.name}</strong>
+        <span style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)', whiteSpace: 'nowrap' }}>v{addon.manifest.version}</span>
         <AddonReleaseDate manifestUrl={addon.manifestUrl} />
-        <span style={{ color: '#64748b', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {addon.manifest.description}
         </span>
-        <code style={{ color: '#94a3b8', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <code style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.03125rem)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {addon.manifestUrl}
         </code>
-        <span style={{ color: '#a5b4fc', fontSize: 12, whiteSpace: 'nowrap' }}>{expanded ? 'Hide details' : 'View contract'}</span>
+        <span style={{ color: 'var(--pm-accent)', fontSize: 'max(14px, 1.125rem)', whiteSpace: 'nowrap' }}>{expanded ? 'Hide details' : 'View contract'}</span>
       </button>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '0 0 auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
         {!reviewRequired && enabled && addon.status === 'ready' && (
           <a
             href={href(addonRoute(addon.manifestUrl))}
             aria-label={`Open the page of ${addon.manifest.name}`}
             style={{
               padding: '6px 10px',
-              border: '1px solid rgba(148,163,184,0.35)',
+              border: '1px solid var(--pm-border)',
               borderRadius: 6,
-              background: 'rgba(148,163,184,0.12)',
-              color: '#cbd5e1',
-              fontSize: 12,
+              background: 'var(--pm-subtle)',
+              color: 'var(--pm-muted)',
+              fontSize: 'max(14px, 1.125rem)',
               textDecoration: 'none',
             }}
           >
             Open page
           </a>
         )}
-        {reviewRequired && onAcceptContract && <button disabled={busy} onClick={() => onAcceptContract(addon.manifestUrl)} style={{ padding: '6px 10px', border: '1px solid rgba(251,191,36,0.45)', borderRadius: 6, background: 'rgba(251,191,36,0.12)', color: '#fde68a', cursor: 'pointer', fontSize: 12 }}>Review and enable</button>}
+        {reviewRequired && onAcceptContract && <button disabled={busy} onClick={() => onAcceptContract(addon.manifestUrl)} style={{ padding: '6px 10px', border: '1px solid var(--pm-warning-border)', borderRadius: 6, background: 'var(--pm-warning-tint)', color: 'var(--pm-warning)', cursor: 'pointer', fontSize: 'max(14px, 1.125rem)' }}>Review and enable</button>}
         <button
           disabled
           style={{
             padding: '6px 10px',
-            border: '1px solid rgba(34,197,94,0.3)',
+            border: '1px solid var(--pm-success-border)',
             borderRadius: 6,
-            background: 'rgba(34,197,94,0.1)',
-            color: '#86efac',
-            fontSize: 12,
+            background: 'var(--pm-success-tint)',
+            color: 'var(--pm-success)',
+            fontSize: 'max(14px, 1.125rem)',
           }}
         >
           Installed
@@ -104,12 +104,12 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
           disabled={!toggleAvailable}
           style={{
             padding: '6px 10px',
-            border: '1px solid rgba(196,133,255,0.38)',
+            border: '1px solid var(--pm-border-strong)',
             borderRadius: 6,
-            background: 'rgba(141,59,231,0.16)',
-            color: '#c485ff',
+            background: 'var(--pm-accent-tint)',
+            color: 'var(--pm-accent)',
             cursor: toggleAvailable ? 'pointer' : 'not-allowed',
-            fontSize: 12,
+            fontSize: 'max(14px, 1.125rem)',
             opacity: toggleAvailable ? 1 : 0.55,
           }}
         >
@@ -120,12 +120,12 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
           onClick={() => onRemove(addon.manifestUrl)}
           style={{
             padding: '6px 10px',
-            border: '1px solid rgba(239,68,68,0.3)',
+            border: '1px solid var(--pm-danger-border)',
             borderRadius: 6,
-            background: 'rgba(239,68,68,0.1)',
-            color: '#fca5a5',
+            background: 'var(--pm-danger-tint)',
+            color: 'var(--pm-danger)',
             cursor: 'pointer',
-            fontSize: 12,
+            fontSize: 'max(14px, 1.125rem)',
           }}
         >
           Remove
@@ -134,8 +134,8 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
       </div>
       <div hidden={!expanded}>
       {searchTypes.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-          <label htmlFor={searchLimitInputId} style={{ color: '#94a3b8', fontSize: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--pm-border)' }}>
+          <label htmlFor={searchLimitInputId} style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)' }}>
             Results per page ({searchTypes.join(', ')})
           </label>
           <input
@@ -149,21 +149,21 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
             onClick={(event) => event.currentTarget.select()}
             onChange={(event) => onSearchLimitChange(addon.manifestUrl, parseSearchLimitInput(event.target.value))}
             aria-label={`Maximum search results for ${addon.manifest.name}`}
-            style={{ width: 72, padding: '6px 8px', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 6, background: 'rgba(0,0,0,0.22)', color: '#e2e8f0', font: 'inherit', fontSize: 12 }}
+            style={{ width: 72, padding: '6px 8px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-field)', color: 'var(--pm-text)', font: 'inherit', fontSize: 'max(14px, 1.125rem)' }}
           />
-          <span style={{ color: '#64748b', fontSize: 11 }}>Empty uses the default of 10.</span>
+          <span style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.03125rem)' }}>Empty uses the default of 10.</span>
         </div>
       )}
       {searchLanguages.length > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-          <label htmlFor={searchLanguageInputId} style={{ color: '#94a3b8', fontSize: 12 }}>Search language</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--pm-border)' }}>
+          <label htmlFor={searchLanguageInputId} style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)' }}>Search language</label>
           <select
             id={searchLanguageInputId}
             value={selectedSearchLanguage}
             onChange={(event) => onSearchLanguageChange(addon.manifestUrl, event.target.value)}
             disabled={addon.status !== 'ready'}
             aria-label={`Search language for ${addon.manifest.name}`}
-            style={{ minWidth: 132, padding: '6px 8px', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 6, background: '#172033', color: '#e2e8f0', font: 'inherit', fontSize: 12 }}
+            style={{ minWidth: 132, padding: '6px 8px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-surface)', color: 'var(--pm-text)', font: 'inherit', fontSize: 'max(14px, 1.125rem)' }}
           >
             {searchLanguages.map((language) => (
               <option key={language} value={language}>{language === 'pt' ? 'Portuguese (pt)' : language === 'en' ? 'English (en)' : language}</option>
@@ -174,8 +174,8 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
       {enabled && !reviewRequired && addon.status === 'ready' && hasSettings && <AddonSettingsPanel addon={addon} onResourcesChanged={onResourcesChanged} />}
       {expanded && <AddonContractView manifest={addon.manifest} manifestUrl={addon.manifestUrl} stateDestination={stateDestination} />}
       </div>
-      {addon.status === 'blocked' && <p role="status" style={{ margin: '12px 0 0', color: '#fbbf24', fontSize: 12 }}>Blocked until a required dependency becomes available{addon.blockReason ? `: ${addon.blockReason}` : '.'}</p>}
-      {reviewRequired && <p role="status" style={{ margin: '12px 0 0', color: '#fde68a', fontSize: 12 }}>The contract changed since the last acceptance. Review the JSON below before enabling.</p>}
+      {addon.status === 'blocked' && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'max(14px, 1.125rem)' }}>Blocked until a required dependency becomes available{addon.blockReason ? `: ${addon.blockReason}` : '.'}</p>}
+      {reviewRequired && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'max(14px, 1.125rem)' }}>The contract changed since the last acceptance. Review the JSON below before enabling.</p>}
     </div>
   );
 }

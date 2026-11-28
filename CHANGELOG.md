@@ -4,6 +4,39 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.26.0] - 2026-11-28
+
+### Added
+
+- Switch the catalogue and search results between cards and a table, and remember the selected layout in the browser.
+- Show the centered Peek logo when entering the app. Show it briefly without animation when the system requests reduced motion.
+
+### Changed
+
+- Follow the system light or dark preference using the PeekMosaic palette throughout the app.
+- Enlarge interface text and chord-chart reading, keep text at least 14 pixels high, and make navigation, form controls, and keyboard focus easier to see.
+
+## [1.25.0] - 2026-11-28
+
+### Added
+
+- Sort catalogue and search results by the number of imported versions.
+- Show the saved key, signed transposition, and font size in the reading header and Favorites table. Open an artist's songs from the table.
+- Cycle through song versions with Ctrl+Left and Ctrl+Right.
+- Include the original slug, distinct version count, and local favorite flag in both artist spreadsheet exports, alongside song and view totals.
+- Start the Tab Renderer debugger with `pnpm dev` and automatically rebuild and reload local add-ons. Preserve debugger inputs during live reload.
+
+### Changed
+
+- Open the debugger with the selected version's original chart text already filled in.
+- Save the search page size as a browser-wide preference and reset search filters when selecting the PeekMosaic logo.
+- Show only the total number of downloaded charts in the catalogue settings summary.
+- Publish Chord Chart Catalogue 1.6.0, Chord Chart Viewer 1.4.0, and Chord Chart Editor 1.1.2 in fixed add-on release 1.22.0.
+
+### Fixed
+
+- Keep lyric lines with hyphenated words such as “Diz-lhe” visible in both chart layouts.
+
 ## [1.24.0] - 2026-11-27
 
 ### Added

@@ -97,11 +97,11 @@ export function AddonControlPanel({ addon, controller, title, reading, compact =
                 <label key={field.id} className="host-tab-panel-field">
                   <span className="host-tab-field-row">
                     <span>{field.label}</span>
-                    <code className="host-tab-field-value">{value || 'default'}</code>
+                    <code className="host-tab-field-value">{value === 'system' ? 'System' : value || 'default'}</code>
                   </span>
                   <input
                     type="color"
-                    value={/^#[0-9a-f]{6}$/iu.test(value) ? value : '#000000'}
+                    value={/^#[0-9a-f]{6}$/iu.test(value) ? value : value === 'system' ? '#2a9d8f' : '#000000'}
                     onChange={(event) => setValue(field.id, event.target.value)}
                     className="host-tab-color"
                   />

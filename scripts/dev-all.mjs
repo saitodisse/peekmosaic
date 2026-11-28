@@ -1,15 +1,17 @@
 /**
- * Starts host-app and each add-on as an independent process.
+ * Starts host-app, each add-on, and the Tab Renderer debugger as independent processes.
  * Usage: pnpm dev
- * Ports: host-app :5280 · HTTP add-on :5295 · in-process add-ons :5305, :5308, :5309
+ * Ports: host-app :5280 · HTTP add-on :5295 · in-process add-ons :5305, :5308, :5309 · debugger :5310
  *
- * When a project with a `serve` script is added, removed, or changes its port,
- * update this list and synchronize `PORTS` and the orphan patterns in
+ * When a development server is added, removed, or changes its port,
+ * synchronize `PORTS` and the orphan patterns in
  * `scripts/kill-all.mjs`.
  */
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const OPEN_BROWSER = process.argv.includes('--open');
+const useProcessGroups = process.platform !== 'win32';
 
 // WSL has no GUI browser; the browser runs on Windows.
 // Detect WSL and open the browser only outside it (Linux with a desktop).
@@ -27,8 +29,16 @@ const ADDON_SERVERS = [
   { packageName: '@addons/addon-chord-editor', port: 5309 },
 ];
 
+function startProcess(command, args) {
+  return spawn(command, args, {
+    stdio: 'inherit',
+    detached: useProcessGroups,
+    shell: !useProcessGroups && command === 'pnpm',
+  });
+}
+
 const children = [
-  spawn(
+  startProcess(
     'pnpm',
     [
       '--filter',
@@ -36,13 +46,15 @@ const children = [
       'dev',
       ...(OPEN_BROWSER && !isWSL ? ['--', '--open'] : []),
     ],
-    { stdio: 'inherit', shell: true },
   ),
-  ...ADDON_SERVERS.map(({ packageName }) => spawn(
+  ...ADDON_SERVERS.map(({ packageName }) => startProcess(
     'pnpm',
     ['--filter', packageName, 'serve'],
-    { stdio: 'inherit', shell: true },
   )),
+  startProcess(
+    process.execPath,
+    [fileURLToPath(new URL('./build-tab-renderer-debug.mjs', import.meta.url))],
+  ),
 ];
 
 if (isWSL) {
@@ -50,9 +62,18 @@ if (isWSL) {
   console.log('[dev]   http://localhost:5280/  (📄 Text tab)');
 }
 
+let shuttingDown = false;
 function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   for (const child of children) {
-    if (!child.killed) child.kill(signal);
+    if (!child.pid) continue;
+    try {
+      if (useProcessGroups) process.kill(-child.pid, signal);
+      else child.kill(signal);
+    } catch (error) {
+      if (error.code !== 'ESRCH') console.error('[dev] Could not stop a development process:', error);
+    }
   }
 }
 
@@ -60,8 +81,9 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 for (const child of children) {
+  child.on('error', (error) => console.error('[dev] Could not start a development process:', error));
   child.on('exit', (code) => {
-    if (code !== 0) {
+    if (!shuttingDown && code) {
       console.error(`[dev] process exited with code ${code}`);
     }
   });

@@ -192,12 +192,13 @@ it('starts empty and returns 404 for the removed bundled charts', async () => {
 
 it('copies all artists as TSV in both orders using the metadata index', async () => {
   const charts = [
-    { title: 'Primeira', artist: { name: 'Zeca', slug: 'zeca' }, statistics: { allTimeViews: 42 } },
-    { title: 'Primeira', artist: { name: 'Zeca', slug: 'zeca' }, statistics: { allTimeViews: 40 } },
-    { title: 'Segunda', artist: { name: 'Zeca', slug: 'zeca' }, statistics: { allTimeViews: 18 } },
-    { title: 'Uma', artist: { name: 'Ágata', slug: 'agata' }, statistics: { allTimeViews: 12 } },
-    { title: 'Duas', artist: { name: 'Ágata', slug: 'agata' }, statistics: { listAppearances: 4 } },
-    { title: 'Uma', artist: { name: '=1+1\nArtista', slug: 'test' } },
+    { id: 'main', title: 'Primeira', artist: { name: 'Zeca', slug: 'zeca-original' }, statistics: { allTimeViews: 42 }, versionIdentity: { work: 'first', version: 'main', principal: true } },
+    { id: 'main-copy', title: 'Primeira', artist: { name: 'Zeca', slug: 'zeca-original' }, statistics: { allTimeViews: 40 }, versionIdentity: { work: 'first', version: 'main', principal: true } },
+    { id: 'alternate', title: 'Primeira', artist: { name: 'Zeca', slug: 'zeca-original' }, versionIdentity: { work: 'first', version: 'alternate' } },
+    { id: 'second', title: 'Segunda', artist: { name: 'Zeca', slug: 'zeca-original' }, statistics: { allTimeViews: 18 } },
+    { id: 'one', title: 'Uma', artist: { name: 'Ágata', slug: 'agata' }, statistics: { allTimeViews: 12 } },
+    { id: 'two', title: 'Duas', artist: { name: 'Ágata', slug: 'agata' }, statistics: { listAppearances: 4 } },
+    { id: 'no-slug', title: 'Uma', artist: { name: '=1+1\nArtista' } },
   ];
   stored.searchEntries.mockReset().mockResolvedValue(charts.map(createMetadataSearchEntry));
   stored.list.mockClear();
@@ -206,18 +207,25 @@ it('copies all artists as TSV in both orders using the metadata index', async ()
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
   await setup({ registerService: vi.fn() });
-  const tab = createTab();
+  const listUrls = vi.fn().mockResolvedValue([new URL('./text/chart/alternate/content.txt', import.meta.url).href]);
+  const tab = createTab({ services: { use: () => ({ listUrls }) } });
   for (const [action, order] of [
     ['copy-artists-alphabetical', ['Ágata', 'Zeca']],
     ['copy-artists-by-views', ['Zeca', 'Ágata']],
   ]) {
     expect(await tab.run(action, {})).toEqual({ status: 'success', body: '3 artists copied to the clipboard.' });
     const [header, ...rows] = writeText.mock.lastCall[0].split('\n');
-    expect(header).toBe('Artist\tSongs\tTotal views');
-    expect(rows.filter((row) => /^(Ágata|Zeca)\t/u.test(row))).toEqual(order.map((name) => name === 'Ágata' ? 'Ágata\t2\t12' : 'Zeca\t2\t60'));
+    expect(header).toBe('Artist\tSongs\tTotal views\tOriginal slug\tVersions\tFavorited');
+    expect(rows.filter((row) => /^(Ágata|Zeca)\t/u.test(row))).toEqual(order.map((name) => name === 'Ágata'
+      ? 'Ágata\t2\t12\tagata\t2\tfalse'
+      : 'Zeca\t2\t60\tzeca-original\t3\ttrue'));
     expect(rows).toHaveLength(3);
-    expect(rows).toContain("'=1+1 Artista\t1\t0");
+    expect(rows).toContain("'=1+1 Artista\t1\t0\t\t1\tfalse");
   }
+  expect(listUrls).toHaveBeenCalledTimes(2);
+  listUrls.mockResolvedValue([]);
+  await tab.run('copy-artists-alphabetical', {});
+  expect(writeText.mock.lastCall[0]).toContain('Zeca\t2\t60\tzeca-original\t3\tfalse');
   expect(stored.list).not.toHaveBeenCalled();
   writeText.mockRejectedValueOnce(new Error('Clipboard denied'));
   await expect(tab.run('copy-artists-alphabetical', {})).rejects.toThrow('Could not copy');
@@ -260,17 +268,28 @@ describe('browser catalogue navigation cache', () => {
       { id: 'missing', title: 'Amor', artist: { name: 'Anitta' }, updatedAt: '9999-01-01' },
       { id: 'views', title: 'O Amor', artist: { name: 'Anitta' }, statistics: { allTimeViews: 900, listAppearances: 2 } },
       { id: 'lists', title: 'Amor Maior', artist: { name: 'Anitta' }, statistics: { allTimeViews: 2, listAppearances: 15 } },
-    ].map((chart) => ({ updatedAt: '9998-01-01', ...chart }));
+    ].flatMap((chart) => {
+      const principal = { updatedAt: '9998-01-01', ...chart };
+      const alternatives = chart.id === 'views' ? ['album'] : chart.id === 'lists' ? ['live', 'simple', 'simple'] : [];
+      const work = chart.id;
+      return [
+        { ...principal, versionIdentity: { work, version: 'principal', principal: true } },
+        ...alternatives.map((version, index) => ({
+          ...principal, id: `${work}-${index}`, versionIdentity: { work, version, principal: false },
+        })),
+      ];
+    });
     stored.list.mockReset().mockResolvedValue([{ charts }]);
     stored.searchEntries.mockReset().mockResolvedValue(charts.map(createMetadataSearchEntry));
     const registerService = vi.fn();
     await setup({ registerService });
     const preference = registerService.mock.calls.find(([id]) => id === 'peekmosaic.search-order')[1];
-    const firstMatch = async (query, cursor = 0) => {
+    const firstMeta = async (query, cursor = 0) => {
       const path = query ? `search/chart/${query}` : 'catalog/chart/recent';
       const response = await request({ url: new URL(`./${path}.json?limit=1&cursor=${cursor}`, import.meta.url).href });
-      return JSON.parse(response.body).metas[0]?.id;
+      return JSON.parse(response.body).metas[0];
     };
+    const firstMatch = async (query, cursor) => (await firstMeta(query, cursor))?.id;
     expect(await firstMatch('amor')).toBe('missing');
     expect(await firstMatch('')).toBe('missing');
     preference.set('allTimeViews');
@@ -284,6 +303,16 @@ describe('browser catalogue navigation cache', () => {
     expect(preference.get()).toBe('listAppearances');
     expect(await firstMatch('anitta')).toBe('lists');
     expect(await firstMatch('')).toBe('lists');
+    expect(preference.options()).toContainEqual({ id: 'versionCount', label: 'Most versions' });
+    preference.set('versionCount');
+    await setup({ registerService });
+    expect(preference.get()).toBe('versionCount');
+    for (const query of ['anitta', '']) {
+      const ordered = await Promise.all([0, 1, 2].map((cursor) => firstMeta(query, cursor)));
+      expect(ordered.map((meta) => [meta.id, meta.displayFields.find(({ id }) => id === 'versions').value]))
+        .toEqual([['lists', '3'], ['views', '2'], ['missing', '1']]);
+      expect(await firstMeta(query, 3)).toBeUndefined();
+    }
     preference.set('');
     expect(await firstMatch('amor')).toBe('missing');
     expect(await firstMatch('')).toBe('missing');

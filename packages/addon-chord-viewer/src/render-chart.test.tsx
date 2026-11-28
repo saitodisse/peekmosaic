@@ -8,6 +8,21 @@ const CHART = [
 ].join('\n');
 
 describe('renderChart', () => {
+  it.each(['e', 'o'] as const)('keeps a hyphenated word in the lyric in layout %s', (viewMode) => {
+    const lyrics = 'Diz-lhe   numa prece Que ela regresse';
+    const text = ['Dm7  Dm/C  E/B  E7  Am7            Bb6(9)', `\u200b${lyrics}`].join('\n');
+    const rendered = renderChart({ text, clipboardSource: text, settings: { viewMode } });
+
+    const renderedLyrics = rendered.html
+      .replace(/<span style="font-weight:bold[^"]*">[^<]*<\/span>/g, '')
+      .replace(/<[^>]+>/g, '');
+    expect(renderedLyrics).toContain(lyrics);
+    expect(rendered.clipboard!.diagnostics().parsed).toMatchObject({
+      diagnostics: [],
+      sections: [{ lines: [{ kind: 'chords' }, { kind: 'lyrics', text: lyrics }] }],
+    });
+  });
+
   it('exports the current chord text and the stages used to produce the HTML', () => {
     const source = '[Intro] B  D/F#\n\n[Tab - Intro]\nE|-2--|\n\n[Verse]\nB   D/F#\nA palavra continua';
     const output = renderChart({ text: source, clipboardSource: source, settings: { transposeNumber: 1 }, key: 'B' });
@@ -214,13 +229,15 @@ describe('renderChart', () => {
   it('renders the chart with the ported tab component', () => {
     const rendered = renderChart({ text: CHART });
     expect(rendered.html).toContain('data-tab-root');
+    expect(rendered.html).toContain('light-dark(#fffbf5, #1d353f)');
+    expect(rendered.html).toContain('light-dark(#1e615a, #e9c46a)');
     expect(rendered.html).toContain('Hello');
     expect(rendered.html).toContain('world');
     expect(rendered.html).toContain('G');
     expect(rendered.html).toContain('D');
     expect(rendered.playedChords).toEqual(['G', 'D']);
     expect(rendered.sections).toBe(1);
-    expect(rendered.parserVersion).toBe('2.2.11');
+    expect(rendered.parserVersion).toBe('2.2.12');
   });
 
   it('applies the style controls to the rendered markup', () => {

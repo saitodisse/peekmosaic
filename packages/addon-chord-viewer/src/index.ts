@@ -111,6 +111,10 @@ export function setup(host: HostAPI): void {
       await readable.ready();
       return readable.settings();
     },
+    settingsForChart: async (id) => {
+      await readable.ready();
+      return readable.settingsForChart(id);
+    },
     // The chart opened on the result page is the chart the panel edits, so a
     // control change renders from memory instead of reading the URL again.
     adopt: async (chart) => {

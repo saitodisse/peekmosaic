@@ -24,6 +24,10 @@ export type ViewerPresetKind = 'default-light' | 'default-dark' | 'only-lyrics-l
 
 export const DEFAULT_SETTINGS: ViewerSettings = {
   ...DEFAULT_TAB_STYLE,
+  chordColor: 'system',
+  lyricColor: 'system',
+  sectionTitleColor: 'system',
+  backgroundColor: 'system',
   simplifyChords: false,
   summaryOpen: true,
 };
@@ -104,7 +108,7 @@ function pick<T extends string>(value: unknown, allowed: readonly T[], fallback:
 }
 
 function color(value: unknown, fallback: string): string {
-  return typeof value === 'string' && /^#[0-9a-f]{3,8}$/iu.test(value) ? value : fallback;
+  return typeof value === 'string' && (value === 'system' || /^#[0-9a-f]{3,8}$/iu.test(value)) ? value : fallback;
 }
 
 function flag(value: unknown, fallback: boolean): boolean {

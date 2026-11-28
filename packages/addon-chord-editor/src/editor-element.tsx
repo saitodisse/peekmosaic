@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { EditableChart } from './catalog';
 import type { DraftService } from './drafts';
@@ -34,47 +34,89 @@ function editorElement(): EditorElementConstructor {
 }
 
 const STYLE = `
-addons-chord-editor { display:block; min-width:0; }
-.chord-editor { display:grid; gap:18px; color:#e2e8f0; }
-.chord-editor__notice { margin:0; padding:12px 14px; border:1px solid #cbd5e1; border-radius:8px; background:#1e293b; line-height:1.5; }
-.chord-editor__notice[data-stale="true"] { border-color:#fbbf24; color:#fef3c7; }
+addons-chord-editor {
+  display:block;
+  min-width:0;
+  color-scheme:light dark;
+  --editor-text:var(--pm-text, light-dark(#264653, #fff9ed));
+  --editor-muted:var(--pm-muted, light-dark(#4b626c, #ced6d2));
+  --editor-surface:var(--pm-surface, light-dark(#fffaf7, #264653));
+  --editor-field:var(--pm-field, light-dark(white, #1d353f));
+  --editor-border:var(--pm-border-strong, light-dark(#708d90, #9dafb0));
+  --editor-primary:var(--pm-primary, light-dark(#264653, #e9c46a));
+  --editor-primary-text:var(--pm-primary-text, light-dark(white, #172a32));
+  --editor-warning:var(--pm-warning, light-dark(#77452a, #e9c46a));
+}
+.chord-editor { display:grid; gap:18px; color:var(--editor-text); }
+.chord-editor__notice { margin:0; padding:12px 14px; border:1px solid var(--editor-border); border-radius:8px; background:var(--editor-surface); line-height:1.5; }
+.chord-editor__notice[data-stale="true"] { border-color:var(--editor-warning); color:var(--editor-warning); }
 .chord-editor__grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; }
-.chord-editor__pane { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(440px,1fr); min-width:0; overflow:hidden; border:1px solid #475569; border-radius:10px; background:#0f172a; }
+.chord-editor__pane { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(440px,1fr); min-width:0; overflow:hidden; border:1px solid var(--editor-border); border-radius:10px; background:var(--editor-surface); }
 .chord-editor__pane-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; padding:10px 14px; }
-.chord-editor__pane-header h2 { margin:0; font-size:15px; color:#e2e8f0; }
+.chord-editor__pane-header h2 { margin:0; font-size:max(14px, 1.40625rem); color:var(--editor-text); }
 .chord-editor__preview-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px; }
-.chord-editor__range { display:flex; align-items:center; gap:8px; font-size:13px; }
-.chord-editor__range input { width:clamp(72px,12vw,112px); min-height:24px; margin:0; }
+.chord-editor__range { display:flex; align-items:center; gap:8px; font-size:max(14px, 1.21875rem); }
+.chord-editor__range input { width:clamp(72px,12vw,112px); min-height:36px; margin:0; }
 .chord-editor__range span { min-width:4ch; font-variant-numeric:tabular-nums; }
 .chord-editor__monaco { contain:size; }
-.chord-editor__textarea { box-sizing:border-box; width:100%; min-height:440px; padding:16px; resize:vertical; border:0; background:#111827; color:#f8fafc; font-family:ui-monospace,monospace; line-height:1.5; }
-.chord-editor__preview { min-height:440px; max-height:65vh; overflow:auto; padding:18px; background:#fff; color:#111827; }
+.chord-editor__textarea { box-sizing:border-box; width:100%; min-height:440px; padding:16px; resize:vertical; border:0; background:var(--editor-field); color:var(--editor-text); font-family:ui-monospace,monospace; line-height:1.5; }
+.chord-editor__preview { min-height:440px; max-height:65vh; overflow:auto; padding:18px; background:var(--editor-field); color:var(--editor-text); }
+.chord-editor__preview [data-tab-root] { zoom: var(--pm-chart-scale, 1.75); }
 .chord-editor__actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
-.chord-editor__actions button { min-height:40px; padding:0 14px; border:1px solid #a5b4fc; border-radius:8px; background:#4338ca; color:#fff; font:inherit; font-weight:650; cursor:pointer; }
+.chord-editor__actions button { min-height:48px; padding:0 14px; border:1px solid var(--editor-border); border-radius:8px; background:var(--editor-primary); color:var(--editor-primary-text); font:inherit; font-weight:650; cursor:pointer; }
 .chord-editor__actions button:disabled { opacity:.5; cursor:not-allowed; }
-.chord-editor__actions .is-secondary { background:transparent; }
-.chord-editor__status { margin:0; color:#cbd5e1; }
+.chord-editor__actions .is-secondary { background:transparent; color:var(--editor-text); }
+.chord-editor__status { margin:0; color:var(--editor-muted); }
 @media (max-width:850px) { .chord-editor__grid { grid-template-columns:1fr; } .chord-editor__preview { max-height:none; } }
 `;
 
 type MonacoEditor = typeof import('@monaco-editor/react')['default'];
+type BeforeMount = NonNullable<ComponentProps<MonacoEditor>['beforeMount']>;
+
+const colorScheme = '(prefers-color-scheme: dark)';
+
+const defineEditorThemes: BeforeMount = (monaco) => {
+  monaco.editor.defineTheme('peekmosaic-light', {
+    base: 'vs',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#fffbf5',
+      'editor.foreground': '#264653',
+      'editorLineNumber.foreground': '#526971',
+      'editor.selectionBackground': '#e9c46a80',
+    },
+  });
+  monaco.editor.defineTheme('peekmosaic-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#1d353f',
+      'editor.foreground': '#fff9ed',
+      'editorLineNumber.foreground': '#b7c6c7',
+      'editor.selectionBackground': '#2a9d8f66',
+    },
+  });
+};
 
 const normalizeText = (text: string) => text.replace(/\r\n?/g, '\n').replace(/^\u200b+/gm, '');
 
-function FontSizeControl({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+function FontSizeControl({ label, value, onChange, preview = false }: { label: string; value: number; onChange: (value: number) => void; preview?: boolean }) {
+  const displayedSize = preview ? Math.round(value * 1.75) : value;
   return (
     <label className="chord-editor__range">
       Font size
       <input
         type="range"
-        min={10}
-        max={40}
+        min={preview ? 10 : 15}
+        max={preview ? 40 : 60}
         value={value}
         aria-label={label}
-        aria-valuetext={`${value} px`}
+        aria-valuetext={`${displayedSize} px`}
         onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
       />
-      <span aria-hidden="true">{value} px</span>
+      <span aria-hidden="true">{displayedSize} px</span>
     </label>
   );
 }
@@ -90,10 +132,20 @@ function EditorSurface({ session }: { session: EditorSession }) {
   const [busy, setBusy] = useState(false);
   const [Monaco, setMonaco] = useState<MonacoEditor | null>(null);
   const [monacoFailed, setMonacoFailed] = useState(false);
-  const [editorFontSize, setEditorFontSize] = useState(12);
+  const [darkMode, setDarkMode] = useState(() => window.matchMedia?.(colorScheme).matches ?? false);
+  const [editorFontSize, setEditorFontSize] = useState(18);
   const [previewFontSize, setPreviewFontSize] = useState(14);
   const [transposeNumber, setTransposeNumber] = useState(0);
   const transposeOffset = transposeNumber > 0 ? `+${transposeNumber}` : String(transposeNumber);
+
+  useEffect(() => {
+    const preference = window.matchMedia?.(colorScheme);
+    if (!preference) return;
+    const updateTheme = () => setDarkMode(preference.matches);
+    preference.addEventListener('change', updateTheme);
+    updateTheme();
+    return () => preference.removeEventListener('change', updateTheme);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -163,7 +215,8 @@ function EditorSurface({ session }: { session: EditorSession }) {
             <Monaco
               value={value}
               language="plaintext"
-              theme="vs-dark"
+              theme={darkMode ? 'peekmosaic-dark' : 'peekmosaic-light'}
+              beforeMount={defineEditorThemes}
               path={`${encodeURIComponent(chart.id)}.txt`}
               wrapperProps={{ className: 'chord-editor__monaco' }}
               options={{ minimap: { enabled: false }, wordWrap: 'off', fontSize: editorFontSize, lineNumbers: 'on', scrollBeyondLastLine: false }}
@@ -194,7 +247,7 @@ function EditorSurface({ session }: { session: EditorSession }) {
                 />
                 <span aria-hidden="true">{transposeNumber === 0 ? 'Original' : transposeOffset}</span>
               </label>
-              <FontSizeControl label="Live preview font size" value={previewFontSize} onChange={setPreviewFontSize} />
+              <FontSizeControl preview label="Live preview font size" value={previewFontSize} onChange={setPreviewFontSize} />
             </div>
           </header>
           <div className="chord-editor__preview">

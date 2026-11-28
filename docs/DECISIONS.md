@@ -501,6 +501,10 @@ An in-process provider may supply the optional `clipboard` callbacks
 when the user requests a copy. A live tab action can return the same callbacks
 with its HTML so copying follows the controls in use.
 
+The optional `readingDetails({ url })` method lets Favorites look up metadata
+and the chart's saved reading controls. The provider leaves the active chart
+as it was and returns only the details needed for the table.
+
 The service name lives under the `host.` namespace so it satisfies the namespaced
 identifier rule of contract v1 without changing the published protocol package.
 It is a convention between the host and any add-on, not a new protocol version.

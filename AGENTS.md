@@ -70,7 +70,7 @@ Any change to `protocol` requires reviewing `docs/ARCHITECTURE.md`, `docs/DECISI
 |---|---|
 | `pnpm install` | Install dependencies |
 | `pnpm test` | Run all tests |
-| `pnpm dev` | Start the host, the HTTP catalogue, and three in-process add-ons |
+| `pnpm dev` | Start the host, the HTTP catalogue, three in-process add-ons, and the Tab Renderer debugger |
 | `pnpm kill-all` | Stop development-mode processes |
 | `pnpm dev:addons` | Start only the chord add-on servers |
 | `pnpm --filter @addons/host-app dev` | Start only the host |

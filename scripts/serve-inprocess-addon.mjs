@@ -3,6 +3,7 @@ import { access, mkdir, readFile } from 'node:fs/promises';
 import { resolve, relative, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { notifyAddonReady } from './dev-addon-ready.mjs';
 
 const [addonDirectory, portValue] = process.argv.slice(2);
 const port = Number(portValue);
@@ -93,4 +94,5 @@ const server = createServer(async (request, response) => {
 
 server.listen(port, '0.0.0.0', () => {
   console.log(`[addon] ${addonDirectory} at http://localhost:${port}/manifest.json`);
+  void notifyAddonReady(addonDirectory).catch((error) => console.warn('[dev] Could not signal add-on readiness:', error));
 });

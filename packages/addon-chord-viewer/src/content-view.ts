@@ -7,9 +7,10 @@
  * that is not a chord chart is declined, and the page keeps its own layout.
  */
 import { CatalogClient, type ChartRecord } from './catalog-client';
-import { simplifyChartText } from './chart-transform';
+import { inferKey, simplifyChartText } from './chart-transform';
 import { renderChart, type ChartClipboard } from './render-chart';
 import type { ViewerSettings } from './settings';
+import { parseTab, transposeChordSymbol } from './tab-renderer/core';
 
 export const CONTENT_VIEW_SERVICE = 'host.content-view';
 /** Notation the payload must declare for this add-on to render it. */
@@ -30,6 +31,7 @@ export interface ContentViewResponse {
 export interface ChartContentViewOptions {
   /** Reads the controls in use, so the result page matches the tab. */
   settings: () => Promise<ViewerSettings>;
+  settingsForChart?: (id: string) => Promise<ViewerSettings>;
   /**
    * Records the chart read from the URL as the chart in use.
    *
@@ -53,6 +55,10 @@ interface CachedChart {
 interface CachedRender {
   signature: string;
   view: ContentViewResponse;
+}
+
+function chartText(chart: ChartRecord, settings: ViewerSettings): string {
+  return settings.simplifyChords ? simplifyChartText(chart.text) : chart.text;
 }
 
 export class ChartContentViewProvider {
@@ -81,6 +87,25 @@ export class ChartContentViewProvider {
     return entry;
   }
 
+  async readingDetails({ url }: ContentViewRequest) {
+    if (!url || !this.options.settingsForChart) return undefined;
+    const entry = await this.chartFor(url);
+    if (!entry) return undefined;
+
+    const chart = await this.options.withDraft?.(entry.chart) ?? entry.chart;
+    const settings = await this.options.settingsForChart(chart.id);
+    const key = chart.key ?? inferKey(parseTab(chartText(chart, settings), {
+      hideTablature: settings.hideTablature,
+    }).chordsFound);
+    return {
+      title: entry.chart.title,
+      artist: entry.chart.artist,
+      fontSize: settings.fontSize,
+      transposeNumber: settings.transposeNumber,
+      ...(key ? { key: transposeChordSymbol(key, settings.transposeNumber) } : {}),
+    };
+  }
+
   async render(request: ContentViewRequest): Promise<ContentViewResponse | undefined> {
     const url = String(request?.url ?? '').trim();
     if (!url) return undefined;
@@ -100,7 +125,7 @@ export class ChartContentViewProvider {
     const signature = `${url}|${chart.text}|${chart.key ?? ''}|${JSON.stringify(settings)}`;
     if (this.lastRender?.signature !== signature) {
       const rendered = renderChart({
-        text: settings.simplifyChords ? simplifyChartText(chart.text) : chart.text,
+        text: chartText(chart, settings),
         clipboardSource: chart.text,
         settings,
         ...(chart.key ? { key: chart.key } : {}),

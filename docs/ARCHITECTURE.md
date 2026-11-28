@@ -102,6 +102,11 @@ provides a service that appears in the consumer's contract and applies the
 the installation blocked and are reevaluated after a new activation. Required
 dependency cycles are blocked; fallback is explicit in the runtime.
 
+The optional `peekmosaic.favorite-charts` service lets a catalogue read the
+favorite chart URLs under its resource base for local exports. The host owns the
+favorites database. The service returns URLs without titles or timestamps and
+maps existing published aliases back to the requested resource base.
+
 ### Review and persistence
 
 Settings stores URLs, disabled state, and the accepted fingerprint in
@@ -266,6 +271,11 @@ same component the add-on page uses — so a change made beside the chart render
 it again. That is the shape of the AC viewer's version page: chart and dial panel
 side by side. The convention is recorded in
 [decision 23](DECISIONS.md#23-the-host-renders-a-result-through-a-declared-service).
+
+Favorites can ask the same provider for reading details through the optional
+`readingDetails({ url })` method. The provider reads the chart and its saved
+settings without selecting the chart or rendering its HTML. The host uses the
+returned details to fill the table.
 
 ## Optional official capability
 

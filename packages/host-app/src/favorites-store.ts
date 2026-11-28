@@ -1,5 +1,9 @@
+import { peekMosaicManifestUrl, previousPublishedResourceBases } from './local-manifest-suggestions';
+
 const DATABASE = 'addons:state:host:favorites:v1';
 const STORE = 'favorites';
+
+export const FAVORITE_CHARTS_SERVICE = 'peekmosaic.favorite-charts';
 
 export interface FavoriteChart {
   url: string;
@@ -40,6 +44,19 @@ export async function isFavorite(url: string): Promise<boolean> {
 export async function listFavorites(): Promise<FavoriteChart[]> {
   const favorites = await accessFavorites<FavoriteChart[]>('readonly', (store) => store.getAll());
   return favorites.sort((a, b) => b.createdAt - a.createdAt || a.title.localeCompare(b.title, 'pt-BR'));
+}
+
+export async function listFavoriteChartUrls({ baseUrl }: { baseUrl: string }): Promise<string[]> {
+  const base = new URL('.', baseUrl).href;
+  const manifestUrl = new URL('manifest.json', base).href;
+  const brandedBase = new URL('.', peekMosaicManifestUrl(manifestUrl)).href;
+  const bases = [base, brandedBase, ...previousPublishedResourceBases(manifestUrl)];
+  const urls = await accessFavorites<IDBValidKey[]>('readonly', (store) => store.getAllKeys());
+  return urls.flatMap((url) => {
+    if (typeof url !== 'string') return [];
+    const matchedBase = bases.find((candidate) => url.startsWith(candidate));
+    return matchedBase ? [base + url.slice(matchedBase.length)] : [];
+  });
 }
 
 export async function setFavorite(url: string, title: string, favorite: boolean): Promise<void> {

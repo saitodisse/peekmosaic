@@ -12,6 +12,7 @@
  */
 import type { AddonStateStore, HostAPI } from '@addons-poc/protocol';
 import type { ChartRecord } from './catalog-client';
+import { DEFAULT_TAB_STYLE } from './tab-renderer/core/preparedTypes';
 import {
   DEFAULT_SETTINGS,
   globalPart,
@@ -35,6 +36,7 @@ export function songKey(chartId: string): string {
 export interface ViewerState {
   /** Settings in use: the global preferences with the current chart's own. */
   settings(): ViewerSettings;
+  settingsForChart(id: string): Promise<ViewerSettings>;
   setSettings(next: ViewerSettings): Promise<void>;
   /** Controls kept for the current chart alone. */
   songSettings(): Partial<ViewerSettings>;
@@ -83,7 +85,13 @@ export function createViewerState(host: HostAPI): ViewerState {
     const service = store();
     if (!service) return;
     try {
-      global = normalizeSettings(await service.get<ViewerSettings>(SETTINGS_KEY));
+      const saved = normalizeSettings(await service.get<ViewerSettings>(SETTINGS_KEY));
+      const { chordColor, lyricColor, sectionTitleColor, backgroundColor } = DEFAULT_TAB_STYLE;
+      // Old records stored all four fixed defaults even when only layout changed.
+      global = saved.chordColor === chordColor && saved.lyricColor === lyricColor &&
+        saved.sectionTitleColor === sectionTitleColor && saved.backgroundColor === backgroundColor
+        ? { ...saved, chordColor: 'system', lyricColor: 'system', sectionTitleColor: 'system', backgroundColor: 'system' }
+        : saved;
     } catch {
       global = DEFAULT_SETTINGS;
     }
@@ -103,6 +111,10 @@ export function createViewerState(host: HostAPI): ViewerState {
       return loaded;
     },
     settings: () => withSongSettings(global, song),
+    async settingsForChart(id) {
+      const saved = await readSong(id);
+      return withSongSettings(global, saved);
+    },
     songSettings: () => song,
     usesStorage: () => Boolean(store()),
     subscribe(listener) {

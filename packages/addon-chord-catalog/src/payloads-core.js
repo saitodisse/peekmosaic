@@ -38,14 +38,15 @@ export function chartSummary(chart) {
 
 /** Row shape shared by the `catalog` and `search` resources. */
 export function toMeta(chart, baseUrl, versionCount = chart.versionCount ?? 1) {
+  const artistImage = chart.artist?.image ? absolute(baseUrl, chart.artist.image) : undefined;
   return {
     id: chart.id,
     type: CHART_TYPE,
     name: chart.title,
     artist: chart.artist?.name,
-    image: chart.artist?.image ? absolute(baseUrl, chart.artist.image) : undefined,
+    image: artistImage ?? chart.imageUrl,
     displayFields: [
-      { id: 'artist', label: 'Artist', value: chart.artist?.name ?? 'Unknown artist', image: chart.artist?.image ? absolute(baseUrl, chart.artist.image) : undefined },
+      { id: 'artist', label: 'Artist', value: chart.artist?.name ?? 'Unknown artist', image: artistImage },
       { id: 'song', label: 'Song', value: chart.title, url: absolute(baseUrl, contentPath(chart, 'txt')) },
       { id: 'versions', label: 'Versions', value: String(versionCount) },
       {

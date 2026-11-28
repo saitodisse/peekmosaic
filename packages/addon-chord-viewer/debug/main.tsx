@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useEffectEvent, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DEFAULT_SETTINGS, NUMERIC_LIMITS, type ViewerSettings } from '../src/settings';
 import { readDebugReport, replayChart } from './replay';
@@ -18,17 +18,61 @@ const STAGES = [
 ] as const;
 
 type Stage = typeof STAGES[number][0];
+type DebugMode = 'chart' | 'bar';
+type DebugReport = ReturnType<typeof readDebugReport>;
+type DebugSession = {
+  chartSource: string;
+  bar: { chords: string; lyrics: string };
+  mode: DebugMode;
+  settings: ViewerSettings;
+  key: string;
+  report?: DebugReport;
+  pastedJson: string;
+  importError: string;
+  stage: Stage;
+};
 
-function DebugPage() {
-  const [chartSource, setChartSource] = useState(EXAMPLE);
-  const [bar, setBar] = useState({ chords: 'C       G/B', lyrics: 'Uma frase para testar' });
-  const [mode, setMode] = useState<'chart' | 'bar'>('chart');
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [key, setKey] = useState('');
-  const [report, setReport] = useState<ReturnType<typeof readDebugReport>>();
-  const [pastedJson, setPastedJson] = useState('');
-  const [importError, setImportError] = useState('');
-  const [stage, setStage] = useState<Stage>('parsed');
+const DEV_SESSION_KEY = 'peekmosaic:tab-renderer-dev-reload';
+
+function readDevSession(): DebugSession | undefined {
+  if (process.env.NODE_ENV !== 'development') return undefined;
+  try {
+    const saved = sessionStorage.getItem(DEV_SESSION_KEY);
+    sessionStorage.removeItem(DEV_SESSION_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch (error) {
+    console.warn('Não foi possível restaurar a sessão de depuração.', error);
+  }
+}
+
+function DebugPage({ initial }: { initial?: DebugSession }) {
+  const [chartSource, setChartSource] = useState(
+    () => initial?.chartSource ?? new URLSearchParams(window.location.hash.slice(1)).get('chart') ?? EXAMPLE,
+  );
+  const [bar, setBar] = useState(initial?.bar ?? { chords: 'C       G/B', lyrics: 'Uma frase para testar' });
+  const [mode, setMode] = useState<DebugMode>(initial?.mode ?? 'chart');
+  const [settings, setSettings] = useState(initial?.settings ?? DEFAULT_SETTINGS);
+  const [key, setKey] = useState(initial?.key ?? '');
+  const [report, setReport] = useState<DebugReport | undefined>(initial?.report);
+  const [pastedJson, setPastedJson] = useState(initial?.pastedJson ?? '');
+  const [importError, setImportError] = useState(initial?.importError ?? '');
+  const [stage, setStage] = useState<Stage>(initial?.stage ?? 'parsed');
+  const reloadWithSession = useEffectEvent(() => {
+    try {
+      const session: DebugSession = { chartSource, bar, mode, settings, key, report, pastedJson, importError, stage };
+      sessionStorage.setItem(DEV_SESSION_KEY, JSON.stringify(session));
+      location.reload();
+    } catch (error) {
+      console.warn('O código mudou, mas a sessão de depuração não pôde ser guardada para recarregar a aba.', error);
+    }
+  });
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return;
+    const server = new EventSource('/esbuild');
+    server.addEventListener('change', () => reloadWithSession());
+    return () => server.close();
+  }, []);
 
   const source = useDeferredValue(mode === 'chart' ? chartSource : [bar.chords, bar.lyrics].filter(Boolean).join('\n'));
   const render = useMemo(() => replayChart(source, settings, key), [source, settings, key]);
@@ -191,4 +235,4 @@ function DebugPage() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<DebugPage />);
+createRoot(document.getElementById('root')!).render(<DebugPage initial={readDevSession()} />);

@@ -1,6 +1,6 @@
 import { defineAddonManifest } from '@addons-poc/protocol';
 import { CATALOGS } from './data/catalogs.js';
-import { ARTIST_EXPORT_ACTIONS } from './artist-export.js';
+import { ARTIST_EXPORT_ACTIONS, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
 
 /**
  * Chord-chart catalogue manifest.
@@ -206,7 +206,7 @@ const trafficEntrySchema = object('One HTTP exchange observed by the server.', '
 export const manifest = defineAddonManifest({
   entrypoint: './bundle.js',
   id: 'chord-catalog',
-  version: '1.5.0',
+  version: '1.6.0',
   name: 'Chord Chart Catalogue',
   description: 'Lists, searches and imports chord charts, including locally decrypted private archives.',
   author: 'AC Team',
@@ -270,6 +270,15 @@ export const manifest = defineAddonManifest({
             related: array('Paired relationships.', 'public', object('Relationship with another artist.', 'public', {})),
           }, ['slug', 'name', 'related'])) },
       ],
+    }, {
+      id: FAVORITE_CHARTS_SERVICE, role: 'consumes', version: '^1.0.0', required: false,
+      description: 'Reads the locally favorited chart URLs for a catalogue when exporting artists.',
+      methods: [{ id: 'listUrls', description: 'Lists favorite URLs under the requested catalogue base.',
+        receives: payload('Catalogue base.', object('Catalogue address.', 'public', {
+          baseUrl: string('Absolute base URL of the catalogue.', 'public', 'uri'),
+        }, ['baseUrl'])),
+        returns: payload('Local favorites.', array('Favorite chart URLs.', 'personal', string('Favorite URL.', 'personal', 'uri'))),
+      }],
     }],
     ui: {
       fields: [

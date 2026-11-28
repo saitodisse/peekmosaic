@@ -11,7 +11,7 @@ import { TAB_ACTIONS, TAB_FIELDS } from './tab-definition';
  */
 
 /** Default origin of the demo catalogue, declared for transparency. */
-export const DEFAULT_CATALOG_ORIGIN = 'https://addons-poc-release-1-21-0.vercel.app/chord-catalog';
+export const DEFAULT_CATALOG_ORIGIN = 'https://addons-poc-release-1-22-0.vercel.app/chord-catalog';
 
 const text = (description: string, classification = 'public') => ({ type: 'string', description, classification });
 const whole = (description: string, classification = 'public') => ({ type: 'integer', description, classification });
@@ -41,7 +41,7 @@ const fieldSchema = (id: string) => {
 
 export const manifest = defineAddonManifest({
   id: 'chord-viewer',
-  version: '1.3.0',
+  version: '1.4.0',
   name: 'Chord Chart Viewer',
   description: 'Renders a chord chart with controls for transposition, layout, shapes, and colors.',
   author: 'AC Team',
@@ -107,6 +107,14 @@ export const manifest = defineAddonManifest({
               name: text('Displayed name of the result.'),
             })),
             returns: payload('Rendered chart, or nothing when the URL is not a chord chart.', object('Content view response.')),
+          },
+          {
+            id: 'readingDetails',
+            description: 'Reads saved settings for a chart without opening it.',
+            receives: payload('Content URL of one result.', object('Reading details request.', 'personal', {
+              url: text('Absolute content URL of the result.', 'personal', 'uri'),
+            }, ['url'])),
+            returns: payload('Chart metadata and reading settings.', object('Reading details.', 'personal')),
           },
         ],
       },

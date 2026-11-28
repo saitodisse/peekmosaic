@@ -68,6 +68,10 @@ function chordTextInCurrentKey(tab: ParsedTab): string {
   }).join('\n')).join('\n\n');
 }
 
+function chartColor(value: string, light: string, dark: string): string {
+  return value === 'system' ? `light-dark(${light}, ${dark})` : value;
+}
+
 /** Parses and renders one chart, returning the HTML and its summary. */
 export function renderChart(request: RenderRequest): RenderedChart {
   const text = String(request?.text ?? '');
@@ -80,7 +84,14 @@ export function renderChart(request: RenderRequest): RenderedChart {
 
   const transposed = transposeParsedTab(parsed, settings.transposeNumber);
   const prepared = prepareSongFromParsedTab(transposed, { viewMode: settings.viewMode });
-  const html = renderToStaticMarkup(<PreparedTab song={prepared} style={settings} />);
+  const style = {
+    ...settings,
+    chordColor: chartColor(settings.chordColor, '#1e615a', '#e9c46a'),
+    lyricColor: chartColor(settings.lyricColor, '#264653', '#fff9ed'),
+    sectionTitleColor: chartColor(settings.sectionTitleColor, '#843922', '#f4a261'),
+    backgroundColor: chartColor(settings.backgroundColor, '#fffbf5', '#1d353f'),
+  };
+  const html = renderToStaticMarkup(<PreparedTab song={prepared} style={style} />);
   const playedChords = summary.chordsFound.map((symbol) => transposeChordSymbol(symbol, settings.transposeNumber));
   const source = request?.clipboardSource;
   const clipboard: ChartClipboard | undefined = source === undefined ? undefined : {

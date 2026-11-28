@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { getInteractionContractFingerprint, validateManifest } from '@addons-poc/protocol';
 import type { AddonInstance, AddonManifest, AddonModule, AddonStateStore } from '@addons-poc/protocol';
-import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { parseAsInteger, parseAsNumberLiteral, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { createResourceFetch } from './runtime/resource-client';
 import { retainInstalledAddons } from './offline';
 import { ServiceRegistry } from './runtime/registry';
@@ -9,6 +9,7 @@ import { orderAddonKeysByDependencies } from './runtime/dependency-graph';
 import { ConsoleLogger } from './runtime/logger';
 import { FetchAddonLoader } from './runtime/loader';
 import { Header } from './components/Header';
+import { EntranceAnimation } from './components/EntranceAnimation';
 import { ADDON_INSTALL_SECTION_ID, AddonManager } from './components/AddonManager';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { SearchResultPage } from './components/SearchResultPage';
@@ -16,6 +17,7 @@ import { CONTENT_VIEW_SERVICE, type ContentViewProvider } from './content-view';
 import { CONTENT_EDITOR_SERVICE, type ContentEditorProvider } from './content-editor';
 import { SearchResultsTable } from './components/SearchResultsTable';
 import { FavoritesPage } from './components/FavoritesPage';
+import { FAVORITE_CHARTS_SERVICE, listFavoriteChartUrls } from './favorites-store';
 import { ArtistRecommendations } from './components/ArtistRecommendations';
 import { ARTIST_RECOMMENDATIONS_SERVICE, artistRankings, type ArtistRanking, type ArtistRecommendationsProvider } from './artist-recommendations';
 import { browsePage, clampSearchLimit, createFetchSearchClient, hasNextSearchPage, SEARCH_ORDER_SERVICE, searchPage } from './search';
@@ -27,6 +29,7 @@ import { isNewerAddonVersion, peekMosaicManifestUrl } from './local-manifest-sug
 import type { LocalManifestSuggestion } from './local-manifest-suggestions';
 
 const SEARCH_STATE_KEY = 'host:search:results:v1';
+const SEARCH_PAGE_SIZE_STORAGE_KEY = 'addons:state:host:search-page-size:v1';
 const SEARCH_PAGE_SIZES = [5, 10, 25, 50, 100] as const;
 const DEFAULT_SEARCH_PAGE_SIZE = 25;
 const SEARCH_URL_PARAMS = {
@@ -34,9 +37,18 @@ const SEARCH_URL_PARAMS = {
   artist: parseAsString.withDefault(''),
   ranking: parseAsStringLiteral(artistRankings),
   page: parseAsInteger.withDefault(1),
-  size: parseAsInteger.withDefault(DEFAULT_SEARCH_PAGE_SIZE),
+  size: parseAsNumberLiteral(SEARCH_PAGE_SIZES),
   edit: parseAsStringLiteral(['1'] as const),
 };
+
+function readSearchPageSize() {
+  try {
+    const stored = window.localStorage.getItem(SEARCH_PAGE_SIZE_STORAGE_KEY);
+    return SEARCH_PAGE_SIZES.find((size) => String(size) === stored) ?? DEFAULT_SEARCH_PAGE_SIZE;
+  } catch {
+    return DEFAULT_SEARCH_PAGE_SIZE;
+  }
+}
 
 function normalizeArtistName(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -143,7 +155,15 @@ interface AppProps {
 }
 
 export function App({ importAddonModule }: AppProps = {}) {
-  const [registry] = useState(() => new ServiceRegistry());
+  const [registry] = useState(() => {
+    const registry = new ServiceRegistry();
+    registry.register(FAVORITE_CHARTS_SERVICE, { listUrls: listFavoriteChartUrls }, 'host', undefined, {
+      id: FAVORITE_CHARTS_SERVICE, role: 'provides', version: '1.0.0',
+      description: 'Reads local favorite chart URLs for a catalogue.',
+      methods: [{ id: 'listUrls', description: 'Lists favorite URLs under the requested catalogue base.' }],
+    });
+    return registry;
+  });
   const [logger] = useState(() => new ConsoleLogger());
   const [addons, setAddons] = useState<AddonInstance[]>([]);
   const [disabledAddonUrls, setDisabledAddonUrls] = useState<string[]>([]);
@@ -153,11 +173,10 @@ export function App({ importAddonModule }: AppProps = {}) {
   const [searchLanguages, setSearchLanguages] = useState<SearchLanguages>({});
   const [{ q: searchUrlQuery, artist: searchUrlArtist, ranking: searchUrlRanking, page: searchUrlPage, size: searchUrlSize, edit }, setSearchUrl] =
     useQueryStates(SEARCH_URL_PARAMS, { history: 'push' });
+  const [savedSearchPageSize, setSavedSearchPageSize] = useState(readSearchPageSize);
   const artistRanking = searchUrlArtist.trim() ? searchUrlRanking : null;
   const currentSearchPage = Number.isSafeInteger(searchUrlPage) && searchUrlPage > 0 ? searchUrlPage : 1;
-  const currentSearchPageSize = SEARCH_PAGE_SIZES.includes(searchUrlSize as typeof SEARCH_PAGE_SIZES[number])
-    ? searchUrlSize
-    : DEFAULT_SEARCH_PAGE_SIZE;
+  const currentSearchPageSize = searchUrlSize ?? savedSearchPageSize;
   const [searchInput, setSearchInput] = useState(searchUrlQuery);
   /**
    * The query the address bar carried when the page opened.
@@ -170,6 +189,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   openingQueryRef.current = searchUrlQuery;
   const openingArtistRef = useRef(searchUrlArtist);
   openingArtistRef.current = searchUrlArtist;
+  const skipSearchRestoreRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResultRow[]>([]);
   const [searchErrors, setSearchErrors] = useState<SearchProviderError[]>([]);
@@ -409,7 +429,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       setSearchStateReady(true);
       return;
     }
-    if (openingQueryRef.current.trim() || openingArtistRef.current.trim()) {
+    if (skipSearchRestoreRef.current || openingQueryRef.current.trim() || openingArtistRef.current.trim()) {
       hydratedStateStoreRef.current = activeStateStoreKey;
       setSearchInput(openingQueryRef.current);
       setSearchStateReady(true);
@@ -420,7 +440,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     void store.get<unknown>(SEARCH_STATE_KEY).then((saved) => {
       if (!active) return;
       const restored = parsePersistedSearchState(saved);
-      if (restored) {
+      if (restored && !skipSearchRestoreRef.current) {
         setSearchInput(restored.query);
         setSearchQuery(restored.query);
         setSearchResults(restored.results);
@@ -471,6 +491,17 @@ export function App({ importAddonModule }: AppProps = {}) {
     void setSearchUrl({ q: null, artist: null, ranking: null, page: null });
     setSearchRefreshKey((key) => key + 1);
   }, [clearSearchView, setSearchUrl]);
+
+  const resetToHome = useCallback(() => {
+    skipSearchRestoreRef.current = true;
+    clearSearchView();
+    if (window.location.pathname !== ROUTES.home || window.location.search || window.location.hash) {
+      window.history.pushState(null, '', ROUTES.home);
+      // The hash router and the search query adapter both subscribe to popstate.
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+    setSearchRefreshKey((key) => key + 1);
+  }, [clearSearchView]);
 
   useEffect(() => {
     searchPagesRef.current.clear();
@@ -654,15 +685,22 @@ export function App({ importAddonModule }: AppProps = {}) {
   }, [searching, loadDisplayPage, searchQuery, currentSearchPageSize, searchUrlArtist, setSearchUrl]);
 
   const changeSearchPageSize = useCallback((pageSize: number) => {
-    if (!SEARCH_PAGE_SIZES.includes(pageSize as typeof SEARCH_PAGE_SIZES[number])) return;
-    void setSearchUrl({ size: pageSize, page: 1 });
+    const size = SEARCH_PAGE_SIZES.find((option) => option === pageSize);
+    if (size === undefined) return;
+    setSavedSearchPageSize(size);
+    try {
+      window.localStorage.setItem(SEARCH_PAGE_SIZE_STORAGE_KEY, String(size));
+    } catch {
+      // The selector still works for this visit when browser storage is blocked.
+    }
+    void setSearchUrl({ size, page: 1 });
   }, [setSearchUrl]);
 
   const runSearch = useCallback((value: string, artistFilter = '') => {
     const query = value.trim();
     setSearchInput(artistFilter ? '' : value);
-    navigate(ROUTES.home);
     if (!query) {
+      navigate(ROUTES.home);
       clearSearch();
       return;
     }
@@ -671,7 +709,9 @@ export function App({ importAddonModule }: AppProps = {}) {
     setSearchResults([]);
     setSearchErrors([]);
     setSearchPagination({});
-    void setSearchUrl({ q: artistFilter ? null : query, artist: artistFilter || null, ranking: null, page: 1 });
+    // Changing the hash can reset the queued query update.
+    void setSearchUrl({ q: artistFilter ? null : query, artist: artistFilter || null, ranking: null, page: 1 })
+      .then(() => navigate(ROUTES.home));
   }, [clearSearch, setSearchUrl]);
 
   const showArtistRanking = (ranking: ArtistRanking | null) => {
@@ -854,13 +894,15 @@ export function App({ importAddonModule }: AppProps = {}) {
       setPendingContractUrls([]);
       setSearchLimits({});
       setSearchLanguages({});
+      setSavedSearchPageSize(DEFAULT_SEARCH_PAGE_SIZE);
       clearSearch();
+      void setSearchUrl({ size: null });
       setSearchStateReady(true);
       if (resetError) throw resetError;
     } finally {
       setLoading(false);
     }
-  }, [addons, clearSearch, registry]);
+  }, [addons, clearSearch, registry, setSearchUrl]);
 
   const activeAddons = addons.filter((addon) =>
     addon.status === 'ready' &&
@@ -910,12 +952,13 @@ export function App({ importAddonModule }: AppProps = {}) {
 
   return (
     <div className="host-app-shell">
+      <EntranceAnimation />
       <Header
         addons={addons.filter((addon) => !disabledAddonUrls.includes(addon.manifestUrl))}
         searchValue={searchInput}
         searchDisabled={!installationsReady || !searchStateReady}
         searching={!showingArtistRanking && searching}
-        favoritesActive={showingFavorites}
+        activePage={route === ROUTES.home ? 'home' : showingFavorites ? 'favorites' : route === ROUTES.settings ? 'settings' : undefined}
         searchLabel={showingArtistRanking ? 'Filtrar artistas no ranking' : undefined}
         onSearchValueChange={setSearchInput}
         onSearch={(value) => {
@@ -923,17 +966,16 @@ export function App({ importAddonModule }: AppProps = {}) {
           else runSearch(value);
         }}
         onClearSearch={showingArtistRanking ? () => { void setSearchUrl({ q: null }); } : clearSearch}
+        onBrandNavigate={resetToHome}
         onSettingsNavigate={handleSettingsNavigate}
       />
 
       <main
         className={route === ROUTES.home
           ? `host-home-main${artistRecommendations ? ' host-artist-layout' : ''}`
-          : isSearchResultRoute ? 'host-search-result-page-main' : isAddonRoute ? 'host-addon-route-main' : undefined}
-        // A rendered result uses the whole window; prose keeps a readable width.
-        style={{ maxWidth: isSearchResultRoute ? '100%' : 1200, margin: '0 auto', padding: '24px 24px 48px' }}
+          : isSearchResultRoute ? 'host-search-result-page-main' : isAddonRoute ? 'host-addon-route-main' : 'host-interior-main'}
       >
-        {!isAddonRoute && !isSearchResultRoute && !showingArtistRanking && !showingFavorites && (
+        {route === ROUTES.home && !showingArtistRanking && (
           <SearchResultsTable
             query={searchQuery}
             artistFilter={searchUrlArtist}
@@ -974,6 +1016,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         />}
         {route === ROUTES.settings ? (
           <section className="host-settings-page">
+            <h1>Configurações</h1>
             <AddonManager
               addons={addons}
               onResourcesChanged={refreshResources}
@@ -993,7 +1036,9 @@ export function App({ importAddonModule }: AppProps = {}) {
               loading={loading}
             />
           </section>
-        ) : showingFavorites ? <FavoritesPage /> : isSearchResultRoute ? (
+        ) : showingFavorites ? (
+          <FavoritesPage viewProvider={contentViewProvider} onArtistSearch={(artist) => runSearch(artist, artist)} />
+        ) : isSearchResultRoute ? (
           <SearchResultPage
             key={searchResultContentUrl ?? 'invalid-result'}
             fetchResource={fetchResource}

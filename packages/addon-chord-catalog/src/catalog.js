@@ -139,7 +139,8 @@ export function maximumChartViews(charts) {
   return max;
 }
 
-function compareStatistics(left, right, order) {
+function compareByOrder(left, right, order) {
+  if (order === 'versionCount') return (right.versionCount ?? 1) - (left.versionCount ?? 1);
   return order ? (right.statistics?.[order] ?? -Infinity) - (left.statistics?.[order] ?? -Infinity) : 0;
 }
 
@@ -170,7 +171,7 @@ export function searchMetadataIndex(index, query, order = '') {
     })
     .filter((match) => match.score > 0)
     .sort((left, right) =>
-      compareStatistics(left.entry, right.entry, order) ||
+      compareByOrder(left.entry, right.entry, order) ||
       right.score - left.score || left.entry.title.localeCompare(right.entry.title))
     .map((match) => match.entry);
 }
@@ -181,7 +182,7 @@ export function listCatalog(charts, catalogId, order = '') {
   switch (catalogId) {
     case 'recent':
       return ordered.sort((left, right) =>
-        compareStatistics(left, right, order) || String(right.updatedAt).localeCompare(String(left.updatedAt)));
+        compareByOrder(left, right, order) || String(right.updatedAt).localeCompare(String(left.updatedAt)));
     case 'popular':
       return ordered.sort((left, right) => (right.visits ?? 0) - (left.visits ?? 0));
     case 'beginner':

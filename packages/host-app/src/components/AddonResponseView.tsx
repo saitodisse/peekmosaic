@@ -15,9 +15,9 @@ interface SelectedDetail {
 }
 
 const responseColors = {
-  info: { background: 'rgba(59,130,246,0.1)', border: 'rgba(59,130,246,0.25)', color: '#bfdbfe' },
-  success: { background: 'rgba(34,197,94,0.1)', border: 'rgba(34,197,94,0.25)', color: '#bbf7d0' },
-  error: { background: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.25)', color: '#fecaca' },
+  info: { background: 'var(--pm-accent-tint)', border: 'var(--pm-border-strong)', color: 'var(--pm-link)' },
+  success: { background: 'var(--pm-success-tint)', border: 'var(--pm-success-border)', color: 'var(--pm-success)' },
+  error: { background: 'var(--pm-danger-tint)', border: 'var(--pm-danger-border)', color: 'var(--pm-danger)' },
 };
 
 /** Response of a tab action: the rendered view, the text, and the items. */

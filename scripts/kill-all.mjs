@@ -1,12 +1,12 @@
 /**
  * Stops all development environment processes:
  * host-app (:5280), HTTP add-on (:5295), and in-process add-ons
- * (:5305, :5308, :5309), including leftover dev-all orphans (Vite / add-on servers).
+ * (:5305, :5308, :5309), and Tab Renderer debugger (:5310), including leftover dev-all orphans.
  * Usage: pnpm kill-all
  * Sends SIGTERM and, if a process persists, SIGKILL.
  *
- * The ports and patterns below must follow `ADDON_SERVERS` in
- * `scripts/dev-all.mjs` when an executable project is added, removed, or changes port.
+ * Keep the ports and patterns below synchronized with the servers in
+ * `scripts/dev-all.mjs` as they change.
  *
  * Tools used in order: fuser → ss (to find listeners) and pgrep (for dev-all
  * orphans). The current process and its ancestors are always excluded so
@@ -17,7 +17,7 @@ import { execFileSync } from 'node:child_process';
 const PORTS = [
   5280,
   5295,
-  5305, 5308, 5309,
+  5305, 5308, 5309, 5310,
 ];
 
 /** PIDs listening on the port. fuser returns PIDs; ss is the fallback. */
@@ -96,11 +96,10 @@ for (const port of PORTS) {
   }
 }
 
-// dev-all orphans: the coordinator process, Vite, in-process servers, and the
-// wrappers for the HTTP servers. Keep these patterns synchronized with
-// ADDON_SERVERS in dev-all.mjs.
+// Match dev-all orphans, including servers that are no longer listening.
 for (const pattern of [
   'dev-all\\.mjs',
+  'build-tab-renderer-debug\\.mjs',
   'serve-inprocess-addon\\.mjs',
   'addon-chord-catalog',
   'vite/bin/vite\\.js',

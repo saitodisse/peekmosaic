@@ -7,7 +7,7 @@
     ".": "./src/handlers.js"
   },
   "scripts": {
-    "serve": "node ../../scripts/build-addon-browser.mjs addon-chord-catalog && node src/server.mjs",
+    "serve": "node --watch-preserve-output --watch-path=src --watch-path=../addon-server/src --watch-path=../../scripts/build-addon-browser.mjs --watch-path=../../scripts/dev-addon-ready.mjs --watch-path=../../scripts/serve-addon-chord-catalog.mjs ../../scripts/serve-addon-chord-catalog.mjs",
     "test": "vitest run"
   },
   "dependencies": {

@@ -23,7 +23,7 @@ export function AddonSettingsPanel({ addon, onResourcesChanged }: { addon: Addon
     {controller.ready ? <AddonControlPanel addon={addon} controller={settings} title={`Settings for ${addon.manifest.name}`} /> : <p role="status">Loading settings…</p>}
     {controller.response && <pre
       role={notification ? undefined : controller.response.status === 'error' ? 'alert' : 'status'}
-      style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}
+      style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 'max(14px, 1.125rem)' }}
     >{formatResult(controller.response)}</pre>}
     {notification && createPortal(
       <div className={`host-settings-toast is-${notification.result.status}`}>

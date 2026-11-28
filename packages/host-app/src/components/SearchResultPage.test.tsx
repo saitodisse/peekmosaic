@@ -8,6 +8,7 @@ import type { ContentViewProvider } from '../content-view';
 import type { SearchResultRow } from '../search';
 import type { AddonInstance } from '@addons-poc/protocol';
 import { isFavorite, setFavorite } from '../favorites-store';
+import { resultRoute } from '../router';
 import { SearchResultPage } from './SearchResultPage';
 
 vi.mock('../favorites-store', () => ({
@@ -73,6 +74,60 @@ describe('SearchResultPage', () => {
     expect(container.querySelector('pre')?.textContent).toBe(body);
   });
 
+  it('cycles through the song versions in both directions while keeping the search and favorites route', async () => {
+    const albumUrl = chartUrl.replace('static-and-rain', 'album');
+    const liveUrl = chartUrl.replace('static-and-rain', 'live');
+    const nextSongUrl = chartUrl.replace('static-and-rain', 'another-song');
+    const versions = [
+      { label: 'Principal', url: chartUrl },
+      { label: 'Álbum', url: albumUrl },
+      { label: 'Ao vivo', url: liveUrl },
+    ];
+    const fetchResource: typeof fetch = async (request) => Response.json({
+      contentVersions: versions.map((version) => ({
+        ...version,
+        current: version.url.replace('content.txt', 'content.json') === String(request),
+      })),
+    });
+    const query = '?q=Vela+Nova&size=5';
+    const show = async (url: string, fromFavorites = true) => {
+      window.history.replaceState(null, '', `/${query}#${resultRoute(url, fromFavorites)}`);
+      await act(async () => root.render(
+        <SearchResultPage contentUrl={url} result={chart} ready fromFavorites={fromFavorites} nextResultUrl={nextSongUrl} fetchResource={fetchResource} />,
+      ));
+    };
+    const press = (key: string, ctrlKey = true, target: EventTarget = document) => {
+      const event = new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    try {
+      await show(chartUrl);
+      expect(press('ArrowLeft')).toBe(true);
+      expect(window.location.hash).toBe(`#${resultRoute(liveUrl, true)}`);
+      expect(window.location.search).toBe(query);
+
+      await show(liveUrl);
+      expect(press('ArrowRight')).toBe(true);
+      expect(window.location.hash).toBe(`#${resultRoute(chartUrl, true)}`);
+
+      await show(chartUrl, false);
+      const input = container.appendChild(document.createElement('input'));
+      expect(press('ArrowRight', true, input)).toBe(false);
+      input.remove();
+      expect(window.location.hash).toBe(`#${resultRoute(chartUrl)}`);
+      expect(press('ArrowRight')).toBe(true);
+      expect(window.location.hash).toBe(`#${resultRoute(albumUrl)}`);
+
+      await show(albumUrl, false);
+      expect(press('ArrowRight', false)).toBe(true);
+      expect(window.location.hash).toBe(`#${resultRoute(nextSongUrl)}`);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it.each([
     [500_000, 2_000_000, '25%'],
     [2_000_000, 2_000_000, '100%'],
@@ -123,7 +178,7 @@ describe('SearchResultPage', () => {
   });
 
   it('copies the original body separately and uses the current view for text and JSON', async () => {
-    const original = '  A\r\nPrimeiro verso\r\n';
+    const original = '\u200b  A#  Bb\r\nPrimeiro verso & refrão + bis\r\n';
     const writeText = vi.fn(async (_text: string) => undefined);
     const clipboardSpy = vi.spyOn(window, 'navigator', 'get');
     clipboardSpy.mockReturnValue(Object.assign(Object.create(window.navigator), { clipboard: { writeText } }));
@@ -147,16 +202,24 @@ describe('SearchResultPage', () => {
     } as unknown as AddonInstance;
     const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.host-rendered-more button')]
       .find((item) => item.textContent === label)!;
+    const debugLink = () => [...container.querySelectorAll<HTMLAnchorElement>('.host-rendered-more a')]
+      .find((item) => item.textContent?.includes('Abrir depuração'));
 
     try {
       await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={provider} viewAddon={addon} fetchResource={fetchResource} />));
       expect(button('Copiar diagnóstico (JSON)').disabled).toBe(true);
+      expect(debugLink()).toBeUndefined();
       await act(async () => button('Copiar cifra no tom atual').click());
       expect(writeText).toHaveBeenLastCalledWith('A');
 
       await act(async () => pendingSource.resolve(new Response(original)));
       await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: ']' })));
       expect(container.querySelector('.host-article-section pre')?.textContent).toBe('Bb');
+      const debugUrl = new URL(debugLink()!.href);
+      expect(debugUrl.pathname).toMatch(/^\/tab-renderer-debug\/?$/);
+      expect(debugUrl.search).toBe('');
+      expect(new URLSearchParams(debugUrl.hash.slice(1)).get('chart')).toBe(original);
+      expect(debugLink()?.target).toBe('_blank');
       await act(async () => button('Copiar cifra original').click());
       expect(writeText).toHaveBeenLastCalledWith(original);
       await act(async () => button('Copiar cifra no tom atual').click());
@@ -182,37 +245,48 @@ describe('SearchResultPage', () => {
     statusTarget.id = 'host-reading-status';
     document.body.prepend(statusTarget);
     const snapshot = deferred<{ status: 'success'; body: string; values: Record<string, string>; items: Array<{ label: string; value: string }> }>();
+    const responseForChart = (fontSize: string, transposeNumber: string, key: string) => ({
+      status: 'success' as const,
+      body: '',
+      values: { fontSize, transposeNumber },
+      items: [
+        { label: 'Source', value: chartUrl.replace('/content.txt', '/content.json') },
+        { label: 'Keys', value: `${key} played` },
+      ],
+    });
+    const playedKeys: Record<string, string> = { '-1': 'Ab', '0': 'A', '1': 'Bb' };
+    const controls = ['fontSize', 'transposeNumber'];
     const addon = {
-      manifest: { contract: { ui: { fields: [], actions: [{ id: 'apply', receives: [] }] } } },
+      manifest: { contract: { ui: {
+        fields: controls.map((id) => ({ id, label: id, schema: { type: 'string' } })),
+        actions: [{ id: 'apply', receives: controls }],
+      } } },
       ui: {
         title: 'Viewer',
         fields: [
           { id: 'fontSize', label: 'Font size', type: 'range', min: 10, max: 40 },
           { id: 'transposeNumber', label: 'Transpose', type: 'range', min: -6, max: 6 },
         ],
-        actions: [{ id: 'apply', label: 'Apply', live: true, receives: ['fontSize', 'transposeNumber'] }],
+        actions: [{ id: 'apply', label: 'Apply', live: true, receives: controls }],
         getSnapshot: () => snapshot.promise,
-        run: async () => ({ status: 'success', body: '', items: [
-          { label: 'Source', value: chartUrl.replace('/content.txt', '/content.json') },
-          { label: 'Keys', value: 'G played' },
-        ] }),
+        run: async (_action: string, { fontSize, transposeNumber }: Record<string, string>) =>
+          responseForChart(fontSize, transposeNumber, playedKeys[transposeNumber] ?? 'A'),
       },
     } as unknown as AddonInstance;
     const viewProvider: ContentViewProvider = { render: () => ({ html: '<pre>C</pre>', title: 'Concrete Jungle — Bob Marley' }) };
     try {
-      const fetchResource = vi.fn(async () => new Response(JSON.stringify({ playableVersion: { key: 'G' } }))) as unknown as typeof fetch;
+      const fetchResource = vi.fn(async () => Response.json({})) as unknown as typeof fetch;
       await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} />));
-      await act(async () => snapshot.resolve({ status: 'success', body: '', values: { fontSize: '20', transposeNumber: '0' }, items: [
-        { label: 'Source', value: chartUrl.replace('/content.txt', '/content.json') },
-        { label: 'Keys', value: 'G played' },
-      ] }));
-      expect(statusTarget.textContent).not.toContain('Font size');
+      expect(statusTarget.querySelector('output')).toBeNull();
+      await act(async () => snapshot.resolve(responseForChart('20', '-1', 'Ab')));
+      expect(statusTarget.textContent).toContain('Font size20 px');
       expect(statusTarget.querySelector('.host-reading-status-title')?.textContent).toBe('Concrete Jungle — Bob Marley');
       expect(statusTarget.querySelector('.host-reading-status-title')?.textContent).toBe(container.querySelector('.host-article-header h1')?.textContent);
-      expect(statusTarget.textContent).not.toContain('Transpose');
-      expect(statusTarget.textContent).toContain('KeyG');
+      const transposeOutput = () => statusTarget.querySelector('output[aria-label="Transpose (semitones)"]')?.textContent;
+      expect(transposeOutput()).toBe('-1');
+      expect(statusTarget.textContent).toContain('KeyAb');
       const favorite = statusTarget.querySelector<HTMLButtonElement>('button[aria-label="Favorito"]')!;
-      expect(favorite.previousElementSibling?.textContent).toBe('KeyG');
+      expect(favorite.previousElementSibling?.textContent).toBe('KeyAb');
       expect(favorite.getAttribute('aria-pressed')).toBe('false');
       expect(isFavorite).toHaveBeenCalledWith(chartUrl);
       await act(async () => favorite.click());
@@ -227,9 +301,18 @@ describe('SearchResultPage', () => {
       expect(favorite.getAttribute('aria-pressed')).toBe('false');
       await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: '=' })));
       await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: ']' })));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+      expect(transposeOutput()).toBe('0');
+      await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: ']' })));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+      expect(transposeOutput()).toBe('+1');
+      expect(statusTarget.querySelector('output[aria-label="Font size"]')?.textContent).toBe('21 px');
+      expect(statusTarget.querySelector('output[aria-label="Key"]')?.textContent).toBe('Bb');
       await act(async () => container.querySelector<HTMLButtonElement>('.host-tab-panel-disclosure')!.click());
       expect(container.textContent).toContain('Font size21');
       expect(container.textContent).toContain('Transpose1');
+      await act(async () => root.render(<SearchResultPage contentUrl={chartUrl.replace('static-and-rain', 'other-chart')} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} />));
+      expect(statusTarget.querySelector('output')).toBeNull();
       await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready />));
       expect(statusTarget.textContent).toBe('');
     } finally {

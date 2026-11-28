@@ -1,5 +1,5 @@
 import { build, context } from 'esbuild';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,10 +10,10 @@ const publicPath = 'tab-renderer-debug';
 export async function buildTabRendererDebug(outdir, dev = false) {
   const output = resolve(outdir, publicPath);
   await mkdir(output, { recursive: true });
-  await copyFile(resolve(source, 'index.html'), resolve(output, 'index.html'));
   const options = {
-    entryPoints: { debug: resolve(source, 'main.tsx') },
+    entryPoints: { debug: resolve(source, 'main.tsx'), index: resolve(source, 'index.html') },
     outdir: output,
+    loader: { '.html': 'copy' },
     bundle: true,
     format: 'esm',
     platform: 'browser',

@@ -47,6 +47,19 @@ export function readViewClipboard(value: unknown): ContentViewClipboard | undefi
 export interface ContentViewProvider {
   render(request: ContentViewRequest): Promise<Partial<ContentViewResult> | undefined | null>
     | Partial<ContentViewResult> | undefined | null;
+  readingDetails?(request: ContentViewRequest): Promise<ContentReadingDetails | undefined> | ContentReadingDetails | undefined;
+}
+
+export interface ContentReadingDetails {
+  title?: string;
+  artist?: string;
+  key?: string;
+  transposeNumber?: number;
+  fontSize?: number;
+}
+
+export function formatTranspose(semitones: number): string {
+  return semitones > 0 ? `+${semitones}` : String(semitones);
 }
 
 /**

@@ -39,6 +39,8 @@ Slashes inside parenthesized chord extensions stay part of the extension.
 Chord-only content on a section title's line becomes the first chord row.
 Numbered riff references on chord rows become decorations and can be hidden
 with the tablature without shifting neighboring chords.
+Hyphens between letters do not by themselves make a lyric word look like an
+invalid chord.
 
 Local fix: `core/renderer/generateBarList.ts` preserves lyric-only lines even
 when the aligned line has neither chord markers nor a legacy chord list.

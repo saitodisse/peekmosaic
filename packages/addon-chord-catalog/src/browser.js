@@ -1,6 +1,6 @@
 import { chartVersionRecord, preferVersion, principalCharts } from './chart-versions.js';
 import { manifest } from './manifest.js';
-import { ARTIST_EXPORT_ACTIONS, artistExport } from './artist-export.js';
+import { ARTIST_EXPORT_ACTIONS, artistExport, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
 import { ARTIST_RELATIONS_FILE, MAX_ARTIST_RELATIONS_BYTES, parseArtistRelations } from './artist-relations.js';
 import { CATALOGS } from './data/catalogs.js';
 import { listCatalog, maximumChartViews, searchMetadataIndex, paginate } from './catalog.js';
@@ -15,6 +15,7 @@ const SEARCH_ORDER_KEY = 'addons:state:chord-catalog:search-order:v1';
 const SEARCH_ORDER_OPTIONS = [
   { id: 'allTimeViews', label: 'Most viewed' },
   { id: 'listAppearances', label: 'Most list appearances' },
+  { id: 'versionCount', label: 'Most versions' },
 ];
 const LOCAL_IMPORT = 'Local archives';
 const ARCHIVE_FILE = /\.(zip|tar\.zst|tzst|enc)$/i;
@@ -63,10 +64,11 @@ async function prepareSearchIndex() {
     .catch((error) => { searchIndex = undefined; throw error; });
 }
 
-async function copyArtists(orderByViews) {
+async function copyArtists(orderByViews, favorites) {
   const clipboard = navigator.clipboard;
   if (!clipboard) throw new Error('Clipboard access is unavailable in this browser.');
-  const report = prepareSearchIndex().then(({ entries }) => artistExport(entries, orderByViews));
+  const report = Promise.all([library.searchEntries(), favorites?.listUrls({ baseUrl }) ?? []])
+    .then(([entries, urls]) => artistExport(entries, orderByViews, baseUrl, new Set(urls)));
   const copy = async () => {
     if (typeof ClipboardItem === 'function' && clipboard.write) {
       // Start the clipboard write during the click while IndexedDB loads.
@@ -203,7 +205,7 @@ export async function request({ url }) {
   return { status: 200, contentType, body };
 }
 
-export function createTab() {
+export function createTab(host) {
   return {
     title: manifest.contract.ui.title, body: manifest.contract.ui.body,
     fields: FIELDS, actions: ACTIONS, settingsGroups: [LOCAL_IMPORT, ARTIST_RELATIONS, REMOTE_IMPORT, LIBRARY],
@@ -212,16 +214,14 @@ export function createTab() {
       save: async ({ values }) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(values)),
     },
     getSnapshot: async () => {
-      const [sources, relationshipCount] = await Promise.all([library.summaries(), library.countArtistRelations()]);
-      return { status: 'info', body: `${sources.reduce((total, source) => total + source.count, 0)} downloaded charts. Removing a URL stops updates and keeps downloaded charts.`,
-        items: [
-          ...(relationshipCount ? [{ label: 'Artist relationships', value: `${relationshipCount} artist profiles saved` }] : []),
-          ...sources.map((source) => ({ label: source.name, value: `${source.root} · ${source.count} charts · ${source.importedAt}` })),
-        ] };
+      const sources = await library.summaries();
+      const total = sources.reduce((count, source) => count + source.count, 0);
+      return { status: 'info', body: `${total} downloaded charts` };
     },
     async run(actionId, values) {
       if (ARTIST_EXPORT_ACTIONS.some(({ id }) => id === actionId)) {
-        return copyArtists(actionId === 'copy-artists-by-views');
+        const favorites = host?.services.use({ id: FAVORITE_CHARTS_SERVICE, methods: [{ id: 'listUrls' }] });
+        return copyArtists(actionId === 'copy-artists-by-views', favorites);
       }
       if (actionId === 'delete') {
         const candidates = sourceLines(values.deleteSource ?? '');
