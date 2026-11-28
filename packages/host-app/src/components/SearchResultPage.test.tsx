@@ -8,7 +8,7 @@ import type { ContentViewProvider } from '../content-view';
 import type { SearchResultRow } from '../search';
 import type { AddonInstance } from '@addons-poc/protocol';
 import { isFavorite, setFavorite } from '../favorites-store';
-import { resultRoute } from '../router';
+import { navigate, resultRoute } from '../router';
 import { SearchResultPage } from './SearchResultPage';
 
 vi.mock('../favorites-store', () => ({
@@ -93,7 +93,12 @@ describe('SearchResultPage', () => {
     const show = async (url: string, fromFavorites = true) => {
       window.history.replaceState(null, '', `/${query}#${resultRoute(url, fromFavorites)}`);
       await act(async () => root.render(
-        <SearchResultPage contentUrl={url} result={chart} ready fromFavorites={fromFavorites} nextResultUrl={nextSongUrl} fetchResource={fetchResource} />,
+        <SearchResultPage contentUrl={url} result={chart} ready fromFavorites={fromFavorites} fetchResource={fetchResource}
+          onMoveBetweenResults={(direction) => {
+            if (direction < 0) return false;
+            navigate(resultRoute(nextSongUrl));
+            return true;
+          }} />,
       ));
     };
     const press = (key: string, ctrlKey = true, target: EventTarget = document) => {
@@ -134,7 +139,7 @@ describe('SearchResultPage', () => {
     [1_999_999, 2_000_000, '>99,99%'],
     [0, 2_000_000, '0%'],
     [42, undefined, undefined],
-  ])('renders views (%s) under the chart title using catalogue maximum %s', async (allTimeViews, catalogueMaxViews, label) => {
+  ])('renders views (%s) in the chart sidebar using catalogue maximum %s', async (allTimeViews, catalogueMaxViews, label) => {
     const viewProvider: ContentViewProvider = { render: () => ({ html: '<pre>C</pre>', title: 'Casa no Campo' }) };
     const fetchResource = vi.fn(async () => Response.json({
       playableVersion: { statistics: { allTimeViews, catalogueMaxViews } },
@@ -142,7 +147,7 @@ describe('SearchResultPage', () => {
     await act(async () => {
       root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={viewProvider} fetchResource={fetchResource} />);
     });
-    const popularity = container.querySelector('.host-rendered-header h1 + .host-chart-popularity');
+    const popularity = container.querySelector('.host-reading-sidebar .host-chart-popularity');
     expect(popularity?.textContent).toContain(new Intl.NumberFormat('pt-BR').format(allTimeViews));
     const meter = popularity?.querySelector('meter');
     if (catalogueMaxViews) {
@@ -188,9 +193,12 @@ describe('SearchResultPage', () => {
     });
     const provider: ContentViewProvider = { render: () => view('A') };
     const pendingSource = deferred<Response>();
+    const localChartRecordUrl = chartUrl.replace('content.txt', 'content.indexeddb.json');
+    const storedChart = { id: 'static-and-rain', text: original, videos: { music: 'XpqqjU7u5Yc' }, checksum: 'stored-checksum' };
+    const fetchLocalResource = vi.fn(async () => Response.json(storedChart));
     const fetchResource: typeof fetch = async (url) => String(url) === chartUrl
       ? pendingSource.promise
-      : Response.json({});
+      : Response.json({ localChartRecordUrl });
     const addon = {
       manifest: { id: 'chord-viewer', version: '1.2.1', contract: { ui: { fields: [], actions: [{ id: 'apply', receives: [] }] } } },
       ui: {
@@ -206,7 +214,8 @@ describe('SearchResultPage', () => {
       .find((item) => item.textContent?.includes('Abrir depuração'));
 
     try {
-      await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={provider} viewAddon={addon} fetchResource={fetchResource} />));
+      await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={provider} viewAddon={addon}
+        fetchResource={fetchResource} fetchLocalResource={fetchLocalResource} />));
       expect(button('Copiar diagnóstico (JSON)').disabled).toBe(true);
       expect(debugLink()).toBeUndefined();
       await act(async () => button('Copiar cifra no tom atual').click());
@@ -235,6 +244,12 @@ describe('SearchResultPage', () => {
       });
       expect(container.querySelector('.host-rendered-more [role="status"]')?.textContent)
         .toBe('Diagnóstico de renderização copiado.');
+      expect(fetchLocalResource).not.toHaveBeenCalled();
+      await act(async () => button('Copiar registro do IndexedDB (JSON)').click());
+      expect(fetchLocalResource).toHaveBeenCalledWith(localChartRecordUrl);
+      expect(JSON.parse(writeText.mock.lastCall![0])).toEqual(storedChart);
+      expect(container.querySelector('.host-rendered-more [role="status"]')?.textContent)
+        .toBe('Registro da cifra no IndexedDB copiado.');
     } finally {
       clipboardSpy.mockRestore();
     }
@@ -275,13 +290,17 @@ describe('SearchResultPage', () => {
     } as unknown as AddonInstance;
     const viewProvider: ContentViewProvider = { render: () => ({ html: '<pre>C</pre>', title: 'Concrete Jungle — Bob Marley' }) };
     try {
-      const fetchResource = vi.fn(async () => Response.json({})) as unknown as typeof fetch;
+      const fetchResource = vi.fn(async () => Response.json({
+        musicalWork: { artistName: 'Bob Marley', artistImage: 'https://example.test/bob.jpg' },
+      })) as unknown as typeof fetch;
       await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} />));
       expect(statusTarget.querySelector('output')).toBeNull();
       await act(async () => snapshot.resolve(responseForChart('20', '-1', 'Ab')));
       expect(statusTarget.textContent).toContain('Font size20 px');
-      expect(statusTarget.querySelector('.host-reading-status-title')?.textContent).toBe('Concrete Jungle — Bob Marley');
-      expect(statusTarget.querySelector('.host-reading-status-title')?.textContent).toBe(container.querySelector('.host-article-header h1')?.textContent);
+      const title = statusTarget.querySelector('h1.host-reading-status-title');
+      expect(title?.textContent).toBe('Concrete Jungle — Bob Marley');
+      expect(title?.previousElementSibling?.getAttribute('alt')).toBe('Retrato de Bob Marley');
+      expect(container.querySelector('.host-article-header h1')).toBeNull();
       const transposeOutput = () => statusTarget.querySelector('output[aria-label="Transpose (semitones)"]')?.textContent;
       expect(transposeOutput()).toBe('-1');
       expect(statusTarget.textContent).toContain('KeyAb');
@@ -320,8 +339,14 @@ describe('SearchResultPage', () => {
     }
   });
 
-  it('shows provider external links beside the content URL and rejects unsafe URLs', async () => {
+  it('keeps versions and safe provider links together outside the chart header', async () => {
+    const albumUrl = chartUrl.replace('static-and-rain', 'album');
     const fetchResource = vi.fn(async () => new Response(JSON.stringify({
+      musicalWork: { artistName: 'Alcione', artistImage: 'https://example.test/alcione.jpg' },
+      contentVersions: [
+        { label: 'Principal', url: chartUrl, current: true },
+        { label: 'Álbum', url: albumUrl },
+      ],
       externalLinks: [
         { label: 'YouTube', url: 'https://www.youtube.com/results?search_query=Alcione+L%C3%A1+Vem+Voc%C3%AA' },
         { label: 'YouTube Music', url: 'https://music.youtube.com/search?q=Alcione+L%C3%A1+Vem+Voc%C3%AA' },
@@ -332,12 +357,84 @@ describe('SearchResultPage', () => {
     await act(async () => {
       root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />);
     });
-    const links = [...container.querySelectorAll<HTMLAnchorElement>('.host-rendered-header a')];
+    const sidebar = container.querySelector('aside[aria-label="Detalhes e controles da cifra"]')!;
+    const toggle = sidebar.querySelector<HTMLButtonElement>('.host-reading-sidebar-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBe(sidebar.querySelector('.host-reading-sidebar-content'));
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.host-rendered-header img[alt="Retrato de Alcione"]')?.getAttribute('src')).toBe('https://example.test/alcione.jpg');
+    const versions = sidebar.querySelector('nav[aria-label="Versões da música"]')!;
+    expect(versions.querySelector('[aria-current="page"]')?.textContent).toBe('Principal');
+    expect(versions.querySelector('a')?.getAttribute('href')).toBe(`#${resultRoute(albumUrl)}`);
+    expect(container.querySelector('.host-rendered-header')?.textContent).toBe(chart.name);
+    const links = [...sidebar.querySelectorAll<HTMLAnchorElement>('.host-reading-actions a')];
     expect(links).toHaveLength(3);
     expect(new URL(links[0]!.href).searchParams.get('search_query')).toBe('Alcione Lá Vem Você');
     expect(new URL(links[1]!.href).searchParams.get('q')).toBe('Alcione Lá Vem Você');
     expect(links[0]!.target).toBe('_blank');
+    expect(links[0]!.textContent).toBe('Buscar no YouTube');
+    expect(sidebar.querySelector('iframe')).toBeNull();
+    expect(sidebar.querySelector('.host-reading-media-links button, .host-reading-media-links input')).toBeNull();
     expect(container.textContent).not.toContain('Unsafe');
+  });
+
+  it('opens artist relations by default and starts with portraits and names', async () => {
+    const profileUrl = 'http://localhost:5295/artist-relations/bee-gees.json';
+    const fetchResource = vi.fn(async (url) => Response.json(url === profileUrl ? {
+      name: 'Bee Gees', style: 'Internacional',
+      related: [
+        { slug: 'abba', name: 'ABBA', style: 'Pop', image: 'https://example.test/abba.jpg' },
+        { slug: 'eagles', name: 'Eagles', style: 'Rock' },
+      ],
+    } : { artistRelationsUrl: profileUrl }));
+    const viewProvider: ContentViewProvider = { render: () => ({ html: '<pre>Am F C G</pre>' }) };
+    await act(async () => root.render(
+      <SearchResultPage contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />,
+    ));
+    const details = container.querySelector<HTMLDetailsElement>('.host-artist-relations')!;
+    expect(details.open).toBe(true);
+    const list = details.querySelector('.host-artist-candidates')!;
+    expect(list.previousElementSibling?.tagName).toBe('SUMMARY');
+    expect([...list.querySelectorAll('strong')].map((title) => title.textContent)).toEqual(['ABBA', 'Eagles']);
+    const portrait = list.querySelector('img')!;
+    expect(portrait.getAttribute('src')).toBe('https://example.test/abba.jpg');
+    expect(details.textContent).not.toMatch(/Internacional|Pop|Rock/);
+    await act(async () => portrait.dispatchEvent(new Event('error')));
+    expect(list.querySelector('.host-artist-candidate-portrait')?.textContent).toBe('A');
+  });
+
+  it('loads only the selected YouTube video and keeps the external link available', async () => {
+    const videoUrl = 'https://www.youtube.com/watch?v=XpqqjU7u5Yc';
+    const fetchResource = vi.fn(async () => new Response(JSON.stringify({
+      externalLinks: [
+        { label: 'YouTube', url: videoUrl },
+        { label: 'Aula no YouTube', url: 'https://youtu.be/-xTvXycX-h8' },
+        { label: 'Other', url: 'https://youtube.com.example.test/watch?v=XpqqjU7u5Yc' },
+      ],
+    })));
+    const viewProvider: ContentViewProvider = { render: () => ({ html: '<pre>Am F C G</pre>' }) };
+    await act(async () => root.render(
+      <SearchResultPage contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />,
+    ));
+    const toggle = container.querySelector<HTMLButtonElement>('.host-reading-sidebar-toggle')!;
+    await act(async () => toggle.click());
+    const media = container.querySelector('.host-reading-media-links')!;
+    const [video, lesson] = media.querySelectorAll<HTMLButtonElement>('button');
+    expect(media.querySelectorAll('button')).toHaveLength(2);
+    expect(media.querySelector('iframe')).toBeNull();
+    await act(async () => video!.click());
+    expect(video!.getAttribute('aria-expanded')).toBe('true');
+    expect(media.querySelector('iframe')?.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/XpqqjU7u5Yc?autoplay=1&playsinline=1');
+    expect(media.querySelector(`a[href="${videoUrl}"]`)?.textContent).toBe('Abrir no YouTube');
+    await act(async () => lesson!.click());
+    expect(video!.getAttribute('aria-expanded')).toBe('false');
+    expect(media.querySelectorAll('iframe')).toHaveLength(1);
+    expect(media.querySelector('iframe')?.getAttribute('src')).toContain('/embed/-xTvXycX-h8');
+    await act(async () => toggle.click());
+    expect(container.querySelector('.host-reading-media-links iframe')).toBeNull();
   });
 
   it('waits for installed add-ons and saved results before resolving a direct article URL', async () => {
@@ -383,7 +480,7 @@ describe('SearchResultPage', () => {
     expect(container.querySelector('.host-article-card pre')?.textContent).toBe('Am F C G');
   });
 
-  it('scrolls to the rendered header only after the final view includes Edit', async () => {
+  it('scrolls to the rendered article only after the final view includes Edit', async () => {
     const view = deferred<{ html: string; title: string }>();
     const editorSupport = deferred<boolean>();
     const viewProvider: ContentViewProvider = { render: () => view.promise };
@@ -400,10 +497,10 @@ describe('SearchResultPage', () => {
     expect(container.querySelector('.host-article-header')).toBeNull();
 
     await act(async () => { editorSupport.resolve(true); });
-    const header = container.querySelector('.host-article-header');
-    expect(header?.querySelector('.host-article-edit-button')?.textContent).toBe('Edit');
-    expect((header as HTMLElement).style.scrollMarginTop).toBe('16px');
-    expect(scrollIntoView.mock.contexts[0]).toBe(header);
+    const article = container.querySelector<HTMLElement>('.host-rendered-result');
+    expect(container.querySelector('.host-reading-sidebar .host-article-edit-button')?.textContent).toBe('Edit');
+    expect(article?.style.scrollMarginTop).toBe('16px');
+    expect(scrollIntoView.mock.contexts[0]).toBe(article);
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
@@ -426,9 +523,9 @@ describe('SearchResultPage', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     await act(async () => { view.resolve({ html: '<pre>Am F C G</pre>', title: 'Static and Rain' }); });
-    const header = container.querySelector('.host-article-header');
-    expect(header?.querySelector('.host-article-edit-button')?.textContent).toBe('Edit');
-    expect(scrollIntoView.mock.contexts[0]).toBe(header);
+    const article = container.querySelector('.host-rendered-result');
+    expect(container.querySelector('.host-reading-sidebar .host-article-edit-button')?.textContent).toBe('Edit');
+    expect(scrollIntoView.mock.contexts[0]).toBe(article);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 

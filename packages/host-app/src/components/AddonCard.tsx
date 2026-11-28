@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { AddonInstance } from '@addons-poc/protocol';
 import { AddonContractView } from './AddonContractView';
 import { addonRoute, href } from '../router';
@@ -26,6 +26,8 @@ interface AddonCardProps {
 export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, onToggle, onRemove, stateDestination, searchLimit, searchLanguage, onSearchLimitChange, onSearchLanguageChange, reviewRequired = false, onAcceptContract }: AddonCardProps) {
   const settingsGroups = addon.ui?.settingsGroups ?? ['Settings'];
   const hasSettings = addon.ui?.fields?.some((field) => field.group !== undefined && settingsGroups.includes(field.group));
+  const disclosureId = useId();
+  const showAddonSettings = enabled && !reviewRequired && addon.status === 'ready' && hasSettings;
   const [expanded, setExpanded] = useState(false);
   const toggleAvailable = !busy && !reviewRequired && addon.status !== 'error';
   const searchTypes = [...new Set((addon.manifest.contract.resources ?? []).filter((resource) => resource.name === 'search').flatMap((resource) => resource.types))];
@@ -34,105 +36,51 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
   const searchLimitInputId = `search-limit-${encodeURIComponent(addon.manifestUrl)}`;
   const searchLanguageInputId = `search-language-${encodeURIComponent(addon.manifestUrl)}`;
   return (
-    <div className="host-addon-card" style={{
-      padding: '12px 16px',
-      border: '1px solid var(--pm-border)',
-      borderRadius: 8,
-      background: 'var(--pm-subtle)',
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((current) => !current)}
-        style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: '1 1 420px', padding: 0, border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}
-      >
-        <span style={{
-          width: 8,
-          height: 8,
-          flex: '0 0 auto',
-          borderRadius: '50%',
-          background: enabled ? 'var(--pm-success)' : 'var(--pm-muted)',
-        }} />
-        <strong style={{ color: 'var(--pm-text)', fontSize: 'max(14px, 1.21875rem)', whiteSpace: 'nowrap' }}>{addon.manifest.name}</strong>
-        <span style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)', whiteSpace: 'nowrap' }}>v{addon.manifest.version}</span>
-        <AddonReleaseDate manifestUrl={addon.manifestUrl} />
-        <span style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {addon.manifest.description}
-        </span>
-        <code style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.03125rem)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {addon.manifestUrl}
-        </code>
-        <span style={{ color: 'var(--pm-accent)', fontSize: 'max(14px, 1.125rem)', whiteSpace: 'nowrap' }}>{expanded ? 'Hide details' : 'View contract'}</span>
-      </button>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-        {!reviewRequired && enabled && addon.status === 'ready' && (
-          <a
-            href={href(addonRoute(addon.manifestUrl))}
-            aria-label={`Open the page of ${addon.manifest.name}`}
-            style={{
-              padding: '6px 10px',
-              border: '1px solid var(--pm-border)',
-              borderRadius: 6,
-              background: 'var(--pm-subtle)',
-              color: 'var(--pm-muted)',
-              fontSize: 'max(14px, 1.125rem)',
-              textDecoration: 'none',
-            }}
+    <div className="host-addon-card">
+      <div className="host-addon-card-header">
+        <h3 className="host-addon-card-heading">
+          <button
+            type="button"
+            className="host-addon-card-disclosure"
+            aria-expanded={expanded}
+            aria-controls={disclosureId}
+            aria-labelledby={`${disclosureId}-name ${disclosureId}-action`}
+            onClick={() => setExpanded((current) => !current)}
           >
-            Open page
-          </a>
-        )}
-        {reviewRequired && onAcceptContract && <button disabled={busy} onClick={() => onAcceptContract(addon.manifestUrl)} style={{ padding: '6px 10px', border: '1px solid var(--pm-warning-border)', borderRadius: 6, background: 'var(--pm-warning-tint)', color: 'var(--pm-warning)', cursor: 'pointer', fontSize: 'max(14px, 1.125rem)' }}>Review and enable</button>}
-        <button
-          disabled
-          style={{
-            padding: '6px 10px',
-            border: '1px solid var(--pm-success-border)',
-            borderRadius: 6,
-            background: 'var(--pm-success-tint)',
-            color: 'var(--pm-success)',
-            fontSize: 'max(14px, 1.125rem)',
-          }}
-        >
-          Installed
-        </button>
-        <button
-          type="button"
-          onClick={() => onToggle(addon.manifestUrl)}
-          disabled={!toggleAvailable}
-          style={{
-            padding: '6px 10px',
-            border: '1px solid var(--pm-border-strong)',
-            borderRadius: 6,
-            background: 'var(--pm-accent-tint)',
-            color: 'var(--pm-accent)',
-            cursor: toggleAvailable ? 'pointer' : 'not-allowed',
-            fontSize: 'max(14px, 1.125rem)',
-            opacity: toggleAvailable ? 1 : 0.55,
-          }}
-        >
-          {reviewRequired ? 'Awaiting review' : enabled ? 'Disable' : 'Enable'}
-        </button>
-        <button
-          disabled={busy}
-          onClick={() => onRemove(addon.manifestUrl)}
-          style={{
-            padding: '6px 10px',
-            border: '1px solid var(--pm-danger-border)',
-            borderRadius: 6,
-            background: 'var(--pm-danger-tint)',
-            color: 'var(--pm-danger)',
-            cursor: 'pointer',
-            fontSize: 'max(14px, 1.125rem)',
-          }}
-        >
-          Remove
-        </button>
+            <span className="host-addon-card-identity">
+              <strong id={`${disclosureId}-name`}>{addon.manifest.name}</strong>
+              <span className="host-addon-card-release">
+                <span>v{addon.manifest.version}</span>
+                <AddonReleaseDate manifestUrl={addon.manifestUrl} />
+              </span>
+            </span>
+            <span className="host-addon-card-disclosure-label" id={`${disclosureId}-action`}>
+              {expanded ? 'Collapse' : 'Open'} {showAddonSettings || searchTypes.length > 0 || searchLanguages.length > 1 ? 'settings' : 'details'}
+              <span className="host-addon-card-chevron" aria-hidden="true" />
+            </span>
+          </button>
+        </h3>
+        <p className="host-addon-card-description">{addon.manifest.description}</p>
+        <div className="host-addon-card-actions">
+          {!reviewRequired && enabled && addon.status === 'ready' && (
+            <a href={href(addonRoute(addon.manifestUrl))} aria-label={`Open the page of ${addon.manifest.name}`}>
+              Open page
+            </a>
+          )}
+          {reviewRequired && onAcceptContract && (
+            <button type="button" className="is-review" disabled={busy} onClick={() => onAcceptContract(addon.manifestUrl)}>
+              Review and enable
+            </button>
+          )}
+          <button type="button" onClick={() => onToggle(addon.manifestUrl)} disabled={!toggleAvailable}>
+            {reviewRequired ? 'Awaiting review' : enabled ? 'Disable' : 'Enable'}
+          </button>
+          <button type="button" className="is-remove" disabled={busy} onClick={() => onRemove(addon.manifestUrl)}>
+            Remove
+          </button>
+        </div>
       </div>
-      </div>
-      <div hidden={!expanded}>
+      <div id={disclosureId} hidden={!expanded}>
       {searchTypes.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--pm-border)' }}>
           <label htmlFor={searchLimitInputId} style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)' }}>
@@ -171,8 +119,13 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
           </select>
         </div>
       )}
-      {enabled && !reviewRequired && addon.status === 'ready' && hasSettings && <AddonSettingsPanel addon={addon} onResourcesChanged={onResourcesChanged} />}
-      {expanded && <AddonContractView manifest={addon.manifest} manifestUrl={addon.manifestUrl} stateDestination={stateDestination} />}
+      {showAddonSettings && <AddonSettingsPanel addon={addon} onResourcesChanged={onResourcesChanged} />}
+      {expanded && (
+        <details className="host-addon-contract-disclosure">
+          <summary>Contract and manifest</summary>
+          <AddonContractView manifest={addon.manifest} manifestUrl={addon.manifestUrl} stateDestination={stateDestination} />
+        </details>
+      )}
       </div>
       {addon.status === 'blocked' && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'max(14px, 1.125rem)' }}>Blocked until a required dependency becomes available{addon.blockReason ? `: ${addon.blockReason}` : '.'}</p>}
       {reviewRequired && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'max(14px, 1.125rem)' }}>The contract changed since the last acceptance. Review the JSON below before enabling.</p>}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatTranspose, readViewClipboard, requestContentView, type ContentViewProvider, type ContentViewResult } from '../content-view';
 import { requestContentEditor, supportsContentEditor, type ContentEditorProvider } from '../content-editor';
@@ -7,6 +7,7 @@ import { AddonControlPanel } from './AddonControlPanel';
 import { ArtistRelations } from './ArtistRelations';
 import { ChartPopularity } from './ChartPopularity';
 import { FavoriteButton } from './FavoriteButton';
+import { ReadingMediaLinks } from './ReadingMediaLinks';
 import { RenderedHtmlView } from './RenderedHtmlView';
 import { renderedHtml } from '../tab-view';
 import { useAddonTab } from './useAddonTab';
@@ -15,6 +16,7 @@ import {
   contentJsonUrlFromContentUrl,
   fetchSearchResultContent,
   fetchSearchResultDetails,
+  httpUrl,
   type SearchResultDetails,
   type SearchResultImage,
   type SearchResultLinks,
@@ -23,6 +25,7 @@ import {
 
 interface SearchResultPageProps {
   fetchResource?: typeof fetch;
+  fetchLocalResource?: typeof fetch;
   contentUrl: string | null;
   result: SearchResultRow | null;
   /** Whether installed add-ons and saved search results have finished restoring. */
@@ -38,8 +41,7 @@ interface SearchResultPageProps {
   onBackToResults?: () => void;
   fromFavorites?: boolean;
   onArtistSearch?: (artist: string) => void;
-  previousResultUrl?: string | null;
-  nextResultUrl?: string | null;
+  onMoveBetweenResults?: (direction: -1 | 1) => boolean;
 }
 
 const ALLOWED_EXTRACT_TAGS = new Set(['P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'UL', 'OL', 'LI', 'SUB', 'SUP', 'SPAN']);
@@ -56,17 +58,6 @@ function plainTextValue(value: unknown): string | undefined {
   if (typeof DOMParser === 'undefined') return candidate.replace(/<[^>]*>/g, '').trim();
   const document = new DOMParser().parseFromString(candidate, 'text/html');
   return document.body.textContent?.trim() || candidate;
-}
-
-function httpUrl(value: unknown): string | undefined {
-  const candidate = textValue(value);
-  if (!candidate) return undefined;
-  try {
-    const url = new URL(candidate);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function imageUrl(image: SearchResultImage | undefined): string | undefined {
@@ -114,7 +105,7 @@ function LoadingState({ title }: { title: string }) {
   );
 }
 
-export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, fromFavorites = false, onArtistSearch, previousResultUrl, nextResultUrl, fetchResource = fetch }: SearchResultPageProps) {
+export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, fromFavorites = false, onArtistSearch, onMoveBetweenResults, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
   const [details, setDetails] = useState<SearchResultDetails | null>(null);
   const [originalText, setOriginalText] = useState<string | null | undefined>(undefined);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
@@ -127,8 +118,10 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const [editorError, setEditorError] = useState<string | null>(null);
   const editing = editRequested && editorAvailable && !loading;
   const [controlsExpanded, setControlsExpanded] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const sidebarContentId = useId();
   const openedEditor = useRef(false);
-  const renderedHeaderRef = useRef<HTMLElement>(null);
+  const renderedArticleRef = useRef<HTMLElement>(null);
   const scrolledContentUrlRef = useRef<string | null>(null);
   const resultRef = useRef(result);
   resultRef.current = result;
@@ -194,6 +187,17 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     ? Number(controller.response?.values?.transposeNumber || NaN)
     : NaN;
   const data = details?.body;
+  const musicalWork = data?.musicalWork;
+  const artistField = result?.displayFields?.find((field) => field.id === 'artist');
+  const artistImage = (musicalWork && typeof musicalWork === 'object' && 'artistImage' in musicalWork
+    ? httpUrl(musicalWork.artistImage) : undefined) ?? httpUrl(artistField?.image);
+  const artistName = (musicalWork && typeof musicalWork === 'object' && 'artistName' in musicalWork
+    ? plainTextValue(musicalWork.artistName) : undefined) ?? artistField?.value;
+  const artistPortrait = artistImage && (
+    <img className="host-reading-artist-portrait" key={artistImage} src={artistImage}
+      alt={artistName ? `Retrato de ${artistName}` : 'Retrato do artista'} width={192} height={192}
+      referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} />
+  );
   const playableVersion = data?.playableVersion;
   const statistics = playableVersion && typeof playableVersion === 'object' && 'statistics' in playableVersion
     ? playableVersion.statistics : undefined;
@@ -221,18 +225,16 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input, textarea, select, button, [contenteditable]:not([contenteditable="false"])')) return;
       if (isHorizontalArrow) {
+        if (event.defaultPrevented) return;
         const goingBack = event.key === 'ArrowLeft';
         if (event.ctrlKey) {
-          if (event.defaultPrevented || loading || currentVersionIndex < 0 || versions.length < 2) return;
+          if (loading || currentVersionIndex < 0 || versions.length < 2) return;
           const index = (currentVersionIndex + (goingBack ? -1 : 1) + versions.length) % versions.length;
           event.preventDefault();
           navigate(resultRoute(versions[index]!.url, fromFavorites));
           return;
         }
-        const destination = goingBack ? previousResultUrl : nextResultUrl;
-        if (!destination) return;
-        event.preventDefault();
-        navigate(resultRoute(destination));
+        if (onMoveBetweenResults?.(goingBack ? -1 : 1)) event.preventDefault();
         return;
       }
       if (!renderedView) return;
@@ -261,7 +263,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [canAdjustFontSize, canTranspose, controller, currentVersionIndex, editing, fontField, fromFavorites, loading, nextResultUrl, onBackToResults, previousResultUrl, renderedView, transposeField, versions]);
+  }, [canAdjustFontSize, canTranspose, controller, currentVersionIndex, editing, fontField, fromFavorites, loading, onBackToResults, onMoveBetweenResults, renderedView, transposeField, versions]);
 
   useEffect(() => {
     let active = true;
@@ -332,10 +334,19 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     };
   }, [contentUrl, editorProvider, editorRequest, fetchResource, loadView, ready]);
 
-  async function copyChart(getText: () => string, success: string): Promise<void> {
+  async function copyChart(getText: () => string | Promise<string>, success: string): Promise<void> {
     setCopyStatus(null);
     try {
-      await navigator.clipboard.writeText(getText());
+      const clipboard = navigator.clipboard;
+      if (!clipboard) throw new Error('Clipboard unavailable');
+      const text = getText();
+      if (typeof text === 'string') {
+        await clipboard.writeText(text);
+      } else if (typeof ClipboardItem === 'function' && clipboard.write) {
+        await clipboard.write([new ClipboardItem({ 'text/plain': text.then((value) => new Blob([value], { type: 'text/plain' })) })]);
+      } else {
+        await clipboard.writeText(await text);
+      }
       setCopyStatus(success);
     } catch {
       setCopyStatus('Não foi possível copiar para a área de transferência.');
@@ -370,6 +381,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   }, [contentUrl, editing, editorProvider, editorRequest, loadView]);
 
   const relationsUrl = httpUrl(data?.artistRelationsUrl);
+  const localChartRecordUrl = httpUrl(data?.localChartRecordUrl);
   const artistRelations = relationsUrl && contentUrl && new URL(relationsUrl).origin === new URL(contentUrl).origin
     ? <ArtistRelations key={relationsUrl} url={relationsUrl} fetchResource={fetchResource} onArtistSearch={onArtistSearch} />
     : null;
@@ -439,21 +451,22 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const language = textValue(data?.lang);
   const direction = data?.dir === 'rtl' ? 'rtl' : 'ltr';
   const hasFallbackContent = !loading && !error && !data && fallbackContent !== null;
-  const showReadingStatus = Boolean(readingStatusTarget && renderedView && hasPrimaryControls);
+  const showReadingStatus = Boolean(readingStatusTarget && renderedView);
   const favoriteButton = contentUrl ? <FavoriteButton key={contentUrl} url={contentUrl} title={renderedTitle} /> : null;
 
   useLayoutEffect(() => {
     if (!ready || loading || !contentUrl || !renderedView || scrolledContentUrlRef.current === contentUrl) return;
-    const header = renderedHeaderRef.current;
-    if (!header) return;
-    const stickyHeaderHeight = document.querySelector('.host-site-header')?.getBoundingClientRect().height ?? 0;
-    const compactPanel = compactControls ? header.closest('.host-rendered-result')?.querySelector('.host-tab-panel') : null;
-    const controlsHeight = compactPanel ? compactPanel.getBoundingClientRect().height + 12 : 0;
-    header.style.scrollMarginTop = `${Math.ceil(stickyHeaderHeight + controlsHeight + 16)}px`;
+    const article = renderedArticleRef.current;
+    if (!article) return;
+    const siteHeader = document.querySelector('.host-site-header');
+    const sticky = siteHeader && getComputedStyle(siteHeader).position === 'sticky';
+    const stickyHeaderHeight = sticky ? siteHeader.getBoundingClientRect().height : 0;
+    article.style.scrollMarginTop = `${Math.ceil(stickyHeaderHeight + 16)}px`;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    header.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    const target = sticky ? article : readingStatusTarget ?? article;
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
     scrolledContentUrlRef.current = contentUrl;
-  }, [compactControls, contentUrl, editorAvailable, loading, ready, renderedView]);
+  }, [contentUrl, loading, readingStatusTarget, ready, renderedView]);
 
   useEffect(() => {
     if (!details) return;
@@ -474,22 +487,27 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     >
       {readingStatusTarget && !loading && !error && showReadingStatus && createPortal(
         <div className="host-reading-status" aria-label="Reading settings">
-          <span className="host-reading-status-title">{renderedTitle}</span>
-          {Number.isFinite(responseFont) && responseFont > 0 && <span className="host-reading-status-item">
-            <span>Font size</span>
-            <output key={responseFont} className="host-reading-status-value" aria-label="Font size">{responseFont} px</output>
-          </span>}
-          {Number.isInteger(responseTranspose) && <span className="host-reading-status-item">
-            <span>Transpose</span>
-            <output key={responseTranspose} className="host-reading-status-value" aria-label="Transpose (semitones)">
-              {formatTranspose(responseTranspose)}
-            </output>
-          </span>}
-          {responseKey && <span className="host-reading-status-item">
-            <span>Key</span>
-            <output key={responseKey} className="host-reading-status-value" aria-label="Key">{responseKey}</output>
-          </span>}
-          {favoriteButton}
+          <div className="host-reading-status-identity">
+            {artistPortrait}
+            <h1 className="host-reading-status-title">{renderedTitle}</h1>
+          </div>
+          <div className="host-reading-status-controls">
+            {Number.isFinite(responseFont) && responseFont > 0 && <span className="host-reading-status-item">
+              <span>Font size</span>
+              <output key={responseFont} className="host-reading-status-value" aria-label="Font size">{responseFont} px</output>
+            </span>}
+            {Number.isInteger(responseTranspose) && <span className="host-reading-status-item">
+              <span>Transpose</span>
+              <output key={responseTranspose} className="host-reading-status-value" aria-label="Transpose (semitones)">
+                {formatTranspose(responseTranspose)}
+              </output>
+            </span>}
+            {responseKey && <span className="host-reading-status-item">
+              <span>Key</span>
+              <output key={responseKey} className="host-reading-status-value" aria-label="Key">{responseKey}</output>
+            </span>}
+            {favoriteButton}
+          </div>
         </div>, readingStatusTarget,
       )}
       <a
@@ -514,98 +532,114 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
       )}
 
       {!loading && !error && renderedView && (
-        <div className={`host-rendered-result${!editing && viewAddon?.ui ? compactControls ? ' is-controls-collapsed' : ' has-panel' : ''}`}>
-          <article className="host-article-card">
-            <header ref={renderedHeaderRef} className="host-article-header host-rendered-header">
-              <div className="host-rendered-heading">
-                <h1>{renderedTitle}</h1>
-                <ChartPopularity statistics={statistics} />
-              </div>
-              <div className="host-rendered-header-actions">
+        <article ref={renderedArticleRef} className={`host-article-card host-rendered-result${editing ? ' is-editing' : ''}`}>
+          {!showReadingStatus && <header className="host-article-header host-rendered-header">
+            {artistPortrait}
+            <h1>{renderedTitle}</h1>
+          </header>}
+          <aside className="host-reading-sidebar" aria-label="Detalhes e controles da cifra">
+            <button type="button" className="host-reading-sidebar-toggle" aria-expanded={sidebarExpanded}
+              aria-controls={sidebarContentId} onClick={() => setSidebarExpanded((expanded) => !expanded)}>
+              Detalhes e controles da cifra
+            </button>
+            <div className="host-reading-sidebar-content" id={sidebarContentId}>
+              {versionLinks && <div className="host-reading-versions">
+                <h2>Versões da música</h2>
                 {versionLinks}
+              </div>}
+              <ChartPopularity statistics={statistics} />
+              <div className="host-reading-actions">
                 {!showReadingStatus && favoriteButton}
-                {externalLinks.map((link) => (
-                  <a key={link.url} className="host-rendered-external-link" href={link.url} target="_blank" rel="noopener noreferrer">{link.label} ↗</a>
-                ))}
-              {editorAvailable && (
-                <button type="button" className="host-article-edit-button" onClick={() => onEditChange?.(!editing)}>
-                  {editing ? '← Back to reading' : 'Edit'}
-                </button>
-              )}
-              <details className="host-rendered-more">
-                <summary>More</summary>
-                <div className="host-article-links">
-                  <button
-                    type="button"
-                    className="host-article-original-link"
-                    disabled={typeof originalText !== 'string'}
-                    onClick={() => {
-                      if (typeof originalText === 'string') void copyChart(() => originalText, 'Cifra original copiada.');
-                    }}
-                  >
-                    {originalText === undefined ? 'Carregando cifra original…' : originalText === null ? 'Cifra original indisponível' : 'Copiar cifra original'}
+                {externalLinks.length > 0 && <ReadingMediaLinks key={`${contentUrl}:${sidebarExpanded}`}
+                  links={externalLinks} title={renderedTitle} />}
+                {editorAvailable && (
+                  <button type="button" className="host-article-edit-button" onClick={() => onEditChange?.(!editing)}>
+                    {editing ? '← Back to reading' : 'Edit'}
                   </button>
-                  {clipboard && <>
-                    <button
-                      type="button"
-                      className="host-article-original-link"
-                      onClick={() => void copyChart(() => clipboard.currentText(), 'Cifra no tom atual copiada.')}
-                    >
-                      Copiar cifra no tom atual
-                    </button>
+                )}
+                <details className="host-rendered-more">
+                  <summary>More</summary>
+                  <div className="host-article-links">
                     <button
                       type="button"
                       className="host-article-original-link"
                       disabled={typeof originalText !== 'string'}
-                      onClick={() => void copyChart(renderDiagnosticsJson, 'Diagnóstico de renderização copiado.')}
+                      onClick={() => {
+                        if (typeof originalText === 'string') void copyChart(() => originalText, 'Cifra original copiada.');
+                      }}
                     >
-                      Copiar diagnóstico (JSON)
+                      {originalText === undefined ? 'Carregando cifra original…' : originalText === null ? 'Cifra original indisponível' : 'Copiar cifra original'}
                     </button>
-                    <button
+                    {localChartRecordUrl && fetchLocalResource && <button
                       type="button"
                       className="host-article-original-link"
-                      disabled={typeof originalText !== 'string'}
-                      onClick={downloadDiagnostics}
+                      onClick={() => void copyChart(async () => {
+                        const response = await fetchLocalResource(localChartRecordUrl);
+                        if (!response.ok) throw new Error('Stored chart unavailable');
+                        return response.text();
+                      }, 'Registro da cifra no IndexedDB copiado.')}
                     >
-                      Baixar diagnóstico (.json)
-                    </button>
-                    {debugUrl && <a
-                      className="host-article-original-link"
-                      href={debugUrl}
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      Abrir depuração ↗
-                    </a>}
-                  </>}
-                  {copyStatus && <span role="status">{copyStatus}</span>}
-                  {contentUrl && (
-                    <a className="host-article-original-link" href={contentUrl} target="_blank" rel="noreferrer">
-                      Open the content URL ↗
-                    </a>
-                  )}
-                </div>
-              </details>
-              {!editing && compactControls && viewAddon?.ui && <AddonControlPanel addon={viewAddon} controller={controller} reading compact onToggleExpanded={() => setControlsExpanded(true)} />}
+                      Copiar registro do IndexedDB (JSON)
+                    </button>}
+                    {clipboard && <>
+                      <button
+                        type="button"
+                        className="host-article-original-link"
+                        onClick={() => void copyChart(() => clipboard.currentText(), 'Cifra no tom atual copiada.')}
+                      >
+                        Copiar cifra no tom atual
+                      </button>
+                      <button
+                        type="button"
+                        className="host-article-original-link"
+                        disabled={typeof originalText !== 'string'}
+                        onClick={() => void copyChart(renderDiagnosticsJson, 'Diagnóstico de renderização copiado.')}
+                      >
+                        Copiar diagnóstico (JSON)
+                      </button>
+                      <button
+                        type="button"
+                        className="host-article-original-link"
+                        disabled={typeof originalText !== 'string'}
+                        onClick={downloadDiagnostics}
+                      >
+                        Baixar diagnóstico (.json)
+                      </button>
+                      {debugUrl && <a
+                        className="host-article-original-link"
+                        href={debugUrl}
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        Abrir depuração ↗
+                      </a>}
+                    </>}
+                    {copyStatus && <span role="status">{copyStatus}</span>}
+                    {contentUrl && (
+                      <a className="host-article-original-link" href={contentUrl} target="_blank" rel="noreferrer">
+                        Open the content URL ↗
+                      </a>
+                    )}
+                  </div>
+                </details>
               </div>
-            </header>
-            {!editing && artistRelations}
-            <section className="host-article-section">
-              {editing
-                ? editorView ? <RenderedHtmlView html={editorView.html} /> : !editorError && <p role="status">Opening editor…</p>
-                : <RenderedHtmlView html={renderedView.html} />}
-              {editing && editorError && <p role="alert">{editorError}</p>}
-            </section>
-          </article>
-
-          {!editing && !compactControls && viewAddon?.ui && <AddonControlPanel
-            addon={viewAddon}
-            controller={controller}
-            reading
-            compact={compactControls}
-            onToggleExpanded={hasPrimaryControls ? () => setControlsExpanded((expanded) => !expanded) : undefined}
-          />}
-        </div>
+              {!editing && artistRelations}
+              {!editing && viewAddon?.ui && <AddonControlPanel
+                addon={viewAddon}
+                controller={controller}
+                reading
+                compact={compactControls}
+                onToggleExpanded={hasPrimaryControls ? () => setControlsExpanded((expanded) => !expanded) : undefined}
+              />}
+            </div>
+          </aside>
+          <section className="host-article-section">
+            {editing
+              ? editorView ? <RenderedHtmlView html={editorView.html} /> : !editorError && <p role="status">Opening editor…</p>
+              : <RenderedHtmlView html={renderedView.html} />}
+            {editing && editorError && <p role="alert">{editorError}</p>}
+          </section>
+        </article>
       )}
 
       {!loading && !error && !renderedView && data && (
@@ -620,6 +654,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
           <header className="host-article-header">
             <span className="host-article-kicker">{textValue(data.source?.name) ?? 'Content'}</span>
             <h1>{title}</h1>
+            {artistPortrait}
             <ChartPopularity statistics={statistics} />
             {favoriteButton}
             {versionLinks}

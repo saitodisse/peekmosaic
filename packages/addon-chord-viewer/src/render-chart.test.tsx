@@ -8,6 +8,50 @@ const CHART = [
 ].join('\n');
 
 describe('renderChart', () => {
+  it.each(['e', 'o'] as const)('opens space for a transposed root and bass in layout %s', (viewMode) => {
+    const text = 'A/D C  F    G     A';
+    const { clipboard } = renderChart({ text, clipboardSource: text, settings: { viewMode, transposeNumber: 1 } });
+
+    expect(clipboard!.currentText()).toBe('Bb/Eb  Db  Gb    Ab     Bb');
+    const bars = clipboard!.diagnostics().prepared[0].barList;
+    expect(bars.flatMap(({ chordItem }) => chordItem ? [chordItem.chordPosition] : [])).toEqual([0, 7, 11, 17, 24]);
+  });
+
+  it('keeps the chord over the same syllable by expanding an existing space in the lyric', () => {
+    const text = 'A/D C\num  dia de sol';
+    const { clipboard } = renderChart({ text, clipboardSource: text, settings: { transposeNumber: 1 } });
+
+    expect(clipboard!.currentText()).toBe('Bb/Eb  Db\num     dia de sol');
+    expect(clipboard!.diagnostics().paired[0].lines?.[0].liricsTextBar).toBe('um     dia de sol');
+  });
+
+  it('keeps a word intact when there is no space before the next chord', () => {
+    const text = 'A/D C\npalavra comprida';
+    const { clipboard } = renderChart({ text, clipboardSource: text, settings: { transposeNumber: 1 } });
+
+    expect(clipboard!.currentText()).toBe('Bb/Eb  Db\npalavra comprida');
+  });
+
+  it('keeps roomy chord anchors and leaves the lyric-only layout unchanged', () => {
+    const roomy = 'A/D         C\num dia de sol';
+    const transposed = renderChart({ text: roomy, clipboardSource: roomy, settings: { transposeNumber: 1 } });
+    expect(transposed.clipboard!.currentText()).toBe('Bb/Eb       Db\num dia de sol');
+
+    const tight = 'A/D C\num  dia de sol';
+    const lyricOnly = renderChart({ text: tight, settings: { displayMode: 'lyrics', transposeNumber: 1 } });
+    expect(lyricOnly.html.replace(/<[^>]+>/g, '')).toContain('um  dia de sol');
+    expect(lyricOnly.html).not.toContain('Bb/Eb');
+  });
+
+  it('reserves space between chords even when the lyric is hidden', () => {
+    const { html } = renderChart({
+      text: 'A/D C\num  dia de sol',
+      settings: { displayMode: 'chords', transposeNumber: 1 },
+    });
+    expect(html).toMatch(/>Bb\/Eb<.*> {7}<.*>Db</);
+    expect(html).not.toContain('dia de sol');
+  });
+
   it.each(['e', 'o'] as const)('keeps a hyphenated word in the lyric in layout %s', (viewMode) => {
     const lyrics = 'Diz-lhe   numa prece Que ela regresse';
     const text = ['Dm7  Dm/C  E/B  E7  Am7            Bb6(9)', `\u200b${lyrics}`].join('\n');

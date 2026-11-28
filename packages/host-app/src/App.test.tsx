@@ -255,16 +255,62 @@ describe('App add-on bootstrap', () => {
     expect(await reopenAt('/?q=Tom+Jobim#/')).toBe('10');
   });
 
+  it('crosses catalogue page boundaries while reading articles', async () => {
+    const rows = Array.from({ length: 11 }, (_, index): search.SearchResultRow => ({
+      key: String(index), id: String(index), name: `Faixa ${index + 1}`, type: 'chart',
+      url: `https://fixtures.test/charts/${index + 1}/content.txt`,
+      sourceAddonId: 'fixture', sourceAddonName: 'Fixture', sourceManifestUrl: viewerUrl, description: '',
+    }));
+    vi.spyOn(search, 'searchPage').mockImplementation(async (_addons, _disabled, _query, page = 1) => ({
+      page, collection: {
+        results: rows.slice((page - 1) * 5, page * 5),
+        errors: [], providerCount: 1,
+        pagination: { fixture: { loaded: page * 5, ...(page < 3 ? { next: String(page + 1) } : {}) } },
+      },
+    }));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('content.txt') ? new Response('Am F C G') : new Response(null, { status: 404 })));
+    const articleHash = (track: number) => `#${resultRoute(rows[track - 1]!.url)}`;
+    window.history.replaceState(null, '', `/?q=Faixa&page=2&size=5${articleHash(9)}`);
+    await act(async () => root.render(<NuqsAdapter><App /></NuqsAdapter>));
+    await waitForArticle(container);
+
+    const press = async (key: string) => {
+      await act(async () => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    for (const [key, track, page] of [
+      ['ArrowRight', 10, '2'],
+      ['ArrowRight', 11, '3'],
+      ['ArrowRight', 11, '3'],
+      ['ArrowLeft', 10, '2'],
+    ] as const) {
+      await press(key);
+      expect(window.location.hash).toBe(articleHash(track));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('page')).toBe(page);
+      expect(params.get('q')).toBe('Faixa');
+      expect(params.get('size')).toBe('5');
+    }
+    await press('Escape');
+    expect(window.location.hash).toBe('#/');
+    expect(container.querySelector('.host-catalog-pagination [aria-current="page"]')?.textContent).toBe('Página 2');
+    expect(document.activeElement?.getAttribute('data-result-index')).toBe('4');
+  });
+
   it('clears q on artist click and alphabetizes across provider pages before pagination', async () => {
     window.history.replaceState(null, '', '/?q=Skank&artist=Skank&size=5#/');
     const row = (name: string): search.SearchResultRow => ({
       key: name, id: name, name, type: 'chart', url: `https://fixtures.test/${name}`,
       sourceAddonId: 'fixture', sourceAddonName: 'Fixture', sourceManifestUrl: viewerUrl,
       description: '', displayFields: [
-        { id: 'artist', label: 'Artist', value: 'Skank' },
-        { id: 'song', label: 'Song', value: name },
+        { id: 'artist', label: 'Artist', value: 'Skank', image: 'https://fixtures.test/skank.jpg' },
+        { id: 'song', label: 'Song', value: name, image: `https://fixtures.test/${encodeURIComponent(name)}.jpg` },
         { id: 'versions', label: 'Versions', value: name === 'Água' ? '3' : '1' },
-        { id: 'album', label: 'Album', value: 'Fixture' },
+        { id: 'album', label: 'Album', value: ['Água', 'Vento'].includes(name) ? 'Fixture' : '—',
+          ...(['Lua', 'Zulu'].includes(name) ? { image: 'https://fixtures.test/cover.jpg' } : {}) },
       ],
     });
     vi.spyOn(search, 'searchPage').mockImplementation(async (_addons, _disabled, _query, page) => ({
@@ -276,14 +322,56 @@ describe('App add-on bootstrap', () => {
     }));
     await act(async () => { root.render(<NuqsAdapter><App /></NuqsAdapter>); });
     const titles = () => [...container.querySelectorAll('.host-catalog-song')].map((link) => link.textContent);
-    expect(container.querySelectorAll('.host-catalog-card')).toHaveLength(5);
+    const cards = [...container.querySelectorAll<HTMLElement>('.host-catalog-card')];
+    expect(cards).toHaveLength(5);
     expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(container.querySelector('.host-artist-hero h1')?.textContent).toBe('Skank');
+    expect(container.querySelector('.host-artist-portrait img')?.getAttribute('src')).toBe('https://fixtures.test/skank.jpg');
+    expect(cards[0]?.querySelector('img')?.getAttribute('src')).toBe('https://fixtures.test/%C3%81gua.jpg');
+    let columnCount = 2;
+    const columnHeight = 3;
+    cards.forEach((card, index) => {
+      Object.defineProperties(card, {
+        offsetLeft: { get: () => columnCount === 2 ? Math.floor(index / columnHeight) * 300 : 0 },
+        offsetTop: { get: () => (columnCount === 2 ? index % columnHeight : index) * 100 },
+      });
+    });
+    const pressArrow = (direction: string) => document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: `Arrow${direction}`, bubbles: true, cancelable: true }),
+    );
+    cards[0]!.focus();
+    for (const [direction, index] of [['Down', 1], ['Right', 4], ['Down', 4], ['Up', 3], ['Left', 0]] as const) {
+      pressArrow(direction);
+      expect(document.activeElement).toBe(cards[index]);
+    }
+    cards[2]!.focus();
+    pressArrow('Right');
+    expect(document.activeElement).toBe(cards[2]);
+    columnCount = 1;
+    cards[0]!.focus();
+    pressArrow('Down');
+    expect(document.activeElement).toBe(cards[1]);
+    await act(async () => {
+      pressArrow('Right');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(titles()).toEqual(['Zulu']);
+    expect(document.activeElement?.getAttribute('data-result-index')).toBe('0');
+    expect(new URLSearchParams(window.location.search).get('page')).toBe('2');
+    await act(async () => {
+      pressArrow('Left');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(document.activeElement?.getAttribute('data-result-index')).toBe('0');
+    expect(new URLSearchParams(window.location.search).get('page')).toBeNull();
     await act(async () => {
       [...container.querySelectorAll('button')].find((button) => button.textContent === 'Tabela')!.click();
     });
     expect(window.localStorage.getItem('addons:state:host:catalogue-layout:v1')).toBe('table');
     expect([...container.querySelectorAll('thead th')].map((header) => header.textContent)).toEqual(['Música', 'Artista', 'Versões']);
     expect(container.querySelector('tbody tr:first-child .host-catalog-versions')?.textContent).toBe('3 versões');
+    expect(container.querySelector('tbody tr:first-child img')?.getAttribute('src')).toBe('https://fixtures.test/%C3%81gua.jpg');
     expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Ver músicas de Skank"]')!.click();
@@ -299,6 +387,27 @@ describe('App add-on bootstrap', () => {
     });
     expect(titles()).toEqual(['Zulu']);
 
+    const albumSelect = container.querySelector<HTMLSelectElement>('.host-catalog-album-filter select')!;
+    expect([...albumSelect.options].map(({ text }) => text)).toEqual(['Todos os álbuns', 'Fixture', 'Capa sem título · Lua']);
+    async function chooseAlbum(album: string) {
+      await act(async () => {
+        albumSelect.value = album;
+        albumSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+    }
+    await chooseAlbum('cover:https://fixtures.test/cover.jpg');
+    expect(titles()).toEqual(['Lua', 'Zulu']);
+    expect(container.querySelector('tbody .host-catalog-detail')?.textContent).toBe('Capa sem título · Lua');
+    expect(new URLSearchParams(window.location.search).get('page')).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('album')).toBe('cover:https://fixtures.test/cover.jpg');
+    expect(container.querySelector<HTMLButtonElement>('button[aria-label="Próxima página"]')?.disabled).toBe(true);
+    await chooseAlbum('title:fixture');
+    expect(titles()).toEqual(['Água', 'Vento']);
+    expect(container.querySelector('tbody .host-catalog-detail')?.textContent).toBe('Álbum: Fixture');
+    await chooseAlbum('');
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+
     await act(async () => {
       container.querySelector<HTMLAnchorElement>('a[aria-label="PeekMosaic, início"]')!.click();
     });
@@ -309,9 +418,16 @@ describe('App add-on bootstrap', () => {
 
   it('lists saved charts on a dedicated page and opens them with a link back to favorites', async () => {
     const fixtures = createFixtures([]);
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => String(input) === viewerUrl
-      ? Response.json(fixtures.viewer)
-      : new Response('', { status: 404 })));
+    const cover = 'https://fixtures.test/cover.jpg';
+    const portrait = 'https://fixtures.test/portrait.jpg';
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === viewerUrl) return Response.json(fixtures.viewer);
+      if (String(input) === search.contentJsonUrlFromContentUrl(chartUrl)) return Response.json({
+        source: { imageUrl: cover }, musicalWork: { artistImage: portrait },
+        playableVersion: { label: 'Original' }, contentVersions: [{ label: 'Ao vivo', current: true }],
+      });
+      return new Response('', { status: 404 });
+    }));
     vi.spyOn(favorites, 'listFavorites').mockResolvedValue([
       { url: chartUrl, title: 'Cinco Minutos — Artista', createdAt: 2 },
       { url: chartUrl.replace('static-and-rain', 'older'), title: 'Outra Música — Outro Artista', createdAt: 1 },
@@ -333,9 +449,14 @@ describe('App add-on bootstrap', () => {
     expect(listing.querySelector('h1')?.textContent).toBe('Favoritas');
     expect(container.querySelector('[aria-label="Catálogo e resultados"]')).toBeNull();
     const content = (selector: string) => [...listing.querySelectorAll(selector)].map((element) => element.textContent);
-    await vi.waitFor(() => expect(content('tbody tr:first-child td')).toEqual(['Artista da cifra', 'Cinco Minutos', 'Bb (+1)', '21 px']));
-    expect(content('thead th')).toEqual(['Artista', 'Música', 'Tom (transpose)', 'Tamanho da fonte']);
-    expect(content('tbody tr:last-child td')).toEqual(['Outro Artista', 'Outra Música', '—', '—']);
+    await vi.waitFor(() => expect(content('li:first-child dd')).toEqual(['Ao vivo', 'Bb (+1)', '21 px']));
+    const artwork = listing.querySelector('li:first-child img')!;
+    expect(artwork.getAttribute('src')).toBe(cover);
+    await act(async () => artwork.dispatchEvent(new Event('error')));
+    expect(listing.querySelector('li:first-child img')?.getAttribute('src')).toBe(portrait);
+    expect(content('li .host-catalog-song')).toEqual(['Cinco Minutos', 'Outra Música']);
+    expect(content('li .host-search-artist-filter')).toEqual(['Artista da cifra', 'Outro Artista']);
+    expect(content('li:last-child .host-favorite-reading')).toEqual([]);
     const chart = listing.querySelector('a')!;
     expect(chart.textContent).toBe('Cinco Minutos');
     await act(async () => { chart.click(); await new Promise((resolve) => setTimeout(resolve, 20)); });

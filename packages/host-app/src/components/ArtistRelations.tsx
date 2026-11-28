@@ -51,13 +51,10 @@ function Audience({ profile, other }: { profile: Profile; other: Related }) {
 
 function Comparison({ profile, other, onArtistSearch }: { profile: Profile; other: Related; onArtistSearch?: (name: string) => void }) {
   const start = [profile.careerStart, other.careerStart];
-  const bothStyles = profile.style && other.style;
   return (
     <div className="host-artist-comparison">
       <h3>{profile.name} e {other.name}</h3>
-      <p>{[profile.style, other.style].filter(Boolean).join(' · ')}
-        {start.every((year) => year !== undefined) && <> · Início das carreiras: {start.join(' e ')}</>}</p>
-      {bothStyles && <p>{profile.style === other.style ? 'Mesmo estilo no catálogo.' : 'Estilos diferentes no catálogo.'}</p>}
+      {start.every((year) => year !== undefined) && <p>Início das carreiras: {start.join(' e ')}</p>}
       <dl className="host-artist-discovery">
         {models.map((model) => (
           <div key={model}><dt>{modelLabel[model]}</dt><dd>{decisions[other.discovery?.[model] ?? 'unknown']}</dd></div>
@@ -76,6 +73,18 @@ function Comparison({ profile, other, onArtistSearch }: { profile: Profile; othe
         Ver cifras de {other.name}
       </button>}
     </div>
+  );
+}
+
+function CandidatePortrait({ artist }: { artist: Related }) {
+  const image = safeLink(artist.image);
+  const [failedImage, setFailedImage] = useState<string>();
+  return (
+    <span className="host-artist-candidate-portrait" aria-hidden="true">
+      {image && image !== failedImage
+        ? <img src={image} alt="" width={40} height={40} loading="lazy" onError={() => setFailedImage(image)} />
+        : artist.name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR')}
+    </span>
   );
 }
 
@@ -99,7 +108,30 @@ function ProfileContents({ profile, onArtistSearch }: { profile: Profile; onArti
   const other = candidates.find((artist) => artist.slug === selected);
   const biography = safeLink(profile.biographyUrl);
   return <>
-    <p>{profile.name}{profile.style && <> · {profile.style}</>} · {count.format(profile.related.length)} artistas comparados.</p>
+    {candidates.length ? (
+      <ul className="host-artist-candidates">{candidates.slice(0, limit).map((artist) => (
+        <li key={artist.slug}>
+          <button type="button" aria-pressed={artist.slug === selected} onClick={() => setSelected(artist.slug)}>
+            <CandidatePortrait artist={artist} />
+            <strong>{artist.name}</strong>
+          </button>
+        </li>
+      ))}</ul>
+    ) : <p>{profile.related.length ? 'Nenhum artista atende à busca.' : 'Este perfil foi importado sem pares.'}</p>}
+    {limit < candidates.length && <button type="button" className="host-article-original-link" onClick={() => setLimit(limit + 24)}>Mostrar mais artistas</button>}
+    {other && <Comparison profile={profile} other={other} onArtistSearch={onArtistSearch} />}
+    {profile.related.length > 0 && <div className="host-artist-filters">
+      <label>Buscar artista relacionado<input type="search" value={name} onChange={(event) => {
+        setName(event.target.value); setLimit(12);
+      }} /></label>
+      <label>Ordenar por<select value={goal} onChange={(event) => {
+        setGoal(event.target.value as Context | ''); setLimit(12);
+      }}>
+        <option value="">Descoberta musical</option>
+        {goals.map((key) => <option key={key} value={key}>{contexts[key]}</option>)}
+      </select></label>
+    </div>}
+    <p>{count.format(profile.related.length)} artistas comparados.</p>
     {(biography || profile.musicBrainzId) && <p>
       {biography && <a href={biography} target="_blank" rel="noreferrer">Biografia</a>}
       {biography && profile.musicBrainzId && <> · </>}
@@ -116,28 +148,6 @@ function ProfileContents({ profile, onArtistSearch }: { profile: Profile; onArti
         </section>;
       })}
     </details>}
-    {profile.related.length > 0 && <div className="host-artist-filters">
-      <label>Buscar artista relacionado<input type="search" value={name} onChange={(event) => {
-        setName(event.target.value); setLimit(12);
-      }} /></label>
-      <label>Ordenar por<select value={goal} onChange={(event) => {
-        setGoal(event.target.value as Context | ''); setLimit(12);
-      }}>
-        <option value="">Descoberta musical</option>
-        {goals.map((key) => <option key={key} value={key}>{contexts[key]}</option>)}
-      </select></label>
-    </div>}
-    {other && <Comparison profile={profile} other={other} onArtistSearch={onArtistSearch} />}
-    {candidates.length ? (
-      <ul className="host-artist-candidates">{candidates.slice(0, limit).map((artist) => (
-        <li key={artist.slug}>
-          <button type="button" aria-pressed={artist.slug === selected} onClick={() => setSelected(artist.slug)}>
-            <strong>{artist.name}</strong><span>{artist.style}</span>
-          </button>
-        </li>
-      ))}</ul>
-    ) : <p>{profile.related.length ? 'Nenhum artista atende à busca.' : 'Este perfil foi importado sem pares.'}</p>}
-    {limit < candidates.length && <button type="button" className="host-article-original-link" onClick={() => setLimit(limit + 24)}>Mostrar mais artistas</button>}
   </>;
 }
 
@@ -157,7 +167,7 @@ export function ArtistRelations({ url, fetchResource, onArtistSearch }: {
   url: string; fetchResource: typeof fetch; onArtistSearch?: (name: string) => void;
 }) {
   const [profile, setProfile] = useState<Profile>();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -176,9 +186,10 @@ export function ArtistRelations({ url, fetchResource, onArtistSearch }: {
     return () => { active = false; };
   }, [attempt, fetchResource, open, profile, url]);
   return (
-    <details className="host-artist-relations" onToggle={(event) => {
-      setOpen(event.currentTarget.open);
-      if (event.currentTarget.open) setFailed(false);
+    <details className="host-artist-relations" open={open} onToggle={(event) => {
+      const next = event.currentTarget.open;
+      if (next && !open) setFailed(false);
+      setOpen(next);
     }}>
       <summary>Relações do artista</summary>
       {open && (profile ? <ProfileContents profile={profile} onArtistSearch={onArtistSearch} />

@@ -20,7 +20,7 @@ export type Ratings = Partial<Record<Model, Partial<Record<Context, number>>>>;
 export const models = ['jev', 'microsoft'] as const;
 export type ArtistSummary = { slug: string; name: string; ratings?: Ratings; trackRatings?: Ratings[] };
 export type Artist = ArtistSummary & { style?: string; careerStart?: number; listeners?: number };
-export type Related = Artist & { sharedListeners?: number; discovery?: Partial<Record<Model, Discovery>>;
+export type Related = Artist & { image?: string; sharedListeners?: number; discovery?: Partial<Record<Model, Discovery>>;
   evidence?: Array<{ kind: string; url: string; detail?: string }> };
 export type Profile = Artist & {
   biographyUrl?: string;

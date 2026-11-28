@@ -36,8 +36,10 @@ async function readDrop(transfer: DataTransfer, directories: boolean): Promise<S
 }
 
 export function AddonArchiveInput({ field, controller }: { field: AddonTabField; controller: AddonTabController }) {
-  const helpId = useId();
+  const labelId = useId();
   const busy = useRef(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
@@ -98,33 +100,41 @@ export function AddonArchiveInput({ field, controller }: { field: AddonTabField;
         void submit(() => readDrop(event.dataTransfer, directories));
       }}
     >
-      <label htmlFor={`${helpId}-files`}>{field.label}</label>
-      <input
-        id={`${helpId}-files`}
-        type="file"
-        multiple={field.fileMultiple !== false}
-        accept={field.accept}
-        disabled={disabled}
-        aria-describedby={helpId}
-        className="host-tab-control"
-        onChange={(event) => selectFiles(event.currentTarget)}
-      />
-      {directories && <label className="host-tab-panel-field">
-        Choose a folder
+      <div className="host-archive-options" role="group" aria-labelledby={labelId}>
+        <div className="host-archive-drop-zone">
+          <strong className="host-archive-drop-title">{directories
+            ? 'Drop files or folders here'
+            : field.fileMultiple === false ? 'Drop one file here' : 'Drop files here'}</strong>
+          <span id={labelId} className="host-tab-field-help">{field.label}</span>
+        </div>
+        <div className="host-archive-pickers">
+          <button type="button" disabled={disabled} onClick={() => fileInput.current?.click()}>
+            {field.fileMultiple === false ? 'Choose a file' : 'Choose files'}
+          </button>
+          {directories && <button type="button" disabled={disabled} onClick={() => folderInput.current?.click()}>
+            Choose a folder
+          </button>}
+        </div>
         <input
+          hidden
+          ref={fileInput}
           type="file"
-          ref={(input) => { if (input) input.webkitdirectory = true; }}
+          multiple={field.fileMultiple !== false}
+          accept={field.accept}
           disabled={disabled}
-          aria-describedby={helpId}
-          className="host-tab-control"
           onChange={(event) => selectFiles(event.currentTarget)}
         />
-      </label>}
-      <span id={helpId} className="host-tab-field-help">{directories
-        ? 'Choose or drop files or folders here to start importing.'
-        : field.fileMultiple === false
-        ? 'Choose or drop one file here to start importing.'
-        : 'Choose or drop files here to start importing.'}</span>
+        {directories && <input
+          hidden
+          ref={(input) => {
+            if (input) input.webkitdirectory = true;
+            folderInput.current = input;
+          }}
+          type="file"
+          disabled={disabled}
+          onChange={(event) => selectFiles(event.currentTarget)}
+        />}
+      </div>
       {reading && <span role="status">Importing selected files…</span>}
       {error && <span role="alert">{error}</span>}
     </div>

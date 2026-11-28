@@ -1,5 +1,7 @@
 import { VOICINGS } from './data/voicings.js';
 import { chartSections } from './catalog.js';
+import { chartVersionRecord } from './chart-versions.js';
+import { scraperAlbumCover, sourcePageMetadata, youtubeVideo } from './source-page.js';
 
 /** Content type used by every chart in this catalogue. */
 export const CHART_TYPE = 'chart';
@@ -36,9 +38,20 @@ export function chartSummary(chart) {
   return `Chord chart in ${chart.key} with ${sections.length} section${sections.length === 1 ? '' : 's'}${names ? ` (${names})` : ''}${shapes}.`;
 }
 
+export function artistPortraitUrl(chart, baseUrl) {
+  // Scraper page metadata puts both artist portraits and album covers in imageUrl.
+  const scraperPortrait = chart.sourceId === 'artist-portal-scraper'
+    && /^https:\/\/[^/]+\.sscdn\.co\/letras\/[^/]+\/fotos\//i.test(chart.imageUrl ?? '');
+  return chart.artist?.image
+    ? absolute(baseUrl, chart.artist.image)
+    : scraperPortrait ? chart.imageUrl : undefined;
+}
+
 /** Row shape shared by the `catalog` and `search` resources. */
 export function toMeta(chart, baseUrl, versionCount = chart.versionCount ?? 1) {
-  const artistImage = chart.artist?.image ? absolute(baseUrl, chart.artist.image) : undefined;
+  const artistImage = artistPortraitUrl(chart, baseUrl);
+  const albumCover = chart.album?.coverImage ?? (chart.sourceId === 'artist-portal-scraper'
+    ? scraperAlbumCover(chart.imageUrl) : undefined);
   return {
     id: chart.id,
     type: CHART_TYPE,
@@ -47,12 +60,13 @@ export function toMeta(chart, baseUrl, versionCount = chart.versionCount ?? 1) {
     image: artistImage ?? chart.imageUrl,
     displayFields: [
       { id: 'artist', label: 'Artist', value: chart.artist?.name ?? 'Unknown artist', image: artistImage },
-      { id: 'song', label: 'Song', value: chart.title, url: absolute(baseUrl, contentPath(chart, 'txt')) },
+      { id: 'song', label: 'Song', value: chart.title, image: albumCover ?? chart.imageUrl, url: absolute(baseUrl, contentPath(chart, 'txt')) },
       { id: 'versions', label: 'Versions', value: String(versionCount) },
       {
         id: 'album',
         label: 'Album · First released',
         value: chart.album?.title ?? '—',
+        image: albumCover,
         detail: chart.album?.firstReleasedYear ? String(chart.album.firstReleasedYear) : undefined,
       },
     ],
@@ -105,21 +119,27 @@ export function toContentJson(chart, options) {
   const genre = chart.genre;
   const statistics = chart.statistics;
   const sourceUrl = chart.sourceUrl ?? chart.sourceRoot ?? contentUrl;
+  const query = `${chart.artist?.name ?? ''} ${chart.title}`.trim();
+  const musicVideo = youtubeVideo(chart.videos?.music)?.url;
+  const lessonVideo = youtubeVideo(chart.videos?.lesson)?.url;
   return {
     id: chart.id,
     type: CHART_TYPE,
     title: chart.title,
     description: chartDescription(chart),
     externalLinks: [
-      { label: 'YouTube', url: `https://www.youtube.com/results?${new URLSearchParams({ search_query: `${chart.artist?.name ?? ''} ${chart.title}`.trim() })}` },
-      { label: 'YouTube Music', url: `https://music.youtube.com/search?${new URLSearchParams({ q: `${chart.artist?.name ?? ''} ${chart.title}`.trim() })}` },
+      { label: 'YouTube', url: musicVideo ?? `https://www.youtube.com/results?${new URLSearchParams({ search_query: query })}` },
+      ...(lessonVideo && lessonVideo !== musicVideo ? [{ label: 'Aula no YouTube', url: lessonVideo }] : []),
+      { label: 'YouTube Music', url: `https://music.youtube.com/search?${new URLSearchParams({ q: query })}` },
     ],
     extract: chartSummary(chart),
     musicalWork: {
       title: chart.title,
       artistSlug: chart.artist?.slug,
       artistName: chart.artist?.name,
-      artistImage: chart.artist?.image ? absolute(baseUrl, chart.artist.image) : undefined,
+      artistId: chart.artist?.id,
+      artistSourceUrl: chart.artist?.sourceUrl,
+      artistImage: artistPortraitUrl(chart, baseUrl) ?? options.artistImage,
       albumTitle: chart.album?.title,
       firstReleasedYear: chart.album?.firstReleasedYear,
       composers: chart.composers ?? [],
@@ -127,7 +147,7 @@ export function toContentJson(chart, options) {
     },
     playableVersion: {
       id: `${chart.id}-original`,
-      label: 'Original',
+      label: chartVersionRecord(chart)?.label ?? chart.versionLabel ?? 'Original',
       key: chart.key,
       capo: chart.capo,
       tempo: chart.tempo,
@@ -181,8 +201,7 @@ export function toContentJson(chart, options) {
       provider: chart.sourceRoot ? 'chord-catalog' : 'addon-chord-catalog',
       origin: new URL(sourceUrl).origin,
       url: sourceUrl,
-      ...(chart.canonicalUrl ? { canonicalUrl: chart.canonicalUrl } : {}),
-      ...(chart.imageUrl ? { imageUrl: chart.imageUrl } : {}),
+      ...sourcePageMetadata({ ...chart.page, canonicalUrl: chart.canonicalUrl, imageUrl: chart.imageUrl }, sourceUrl),
       ...(chart.sourceRoot ? { catalogueUrl: chart.sourceRoot } : { license: CONTENT_LICENSE }),
     },
     observability: {

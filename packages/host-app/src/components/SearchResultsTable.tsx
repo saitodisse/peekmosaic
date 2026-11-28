@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { truncateDescription } from '../search';
 import type { SearchOrderOption, SearchProviderError, SearchResultRow } from '../search';
 import { href, navigate, resultRoute } from '../router';
+import { catalogueAlbum } from '../catalogue-albums';
+import { CatalogArtist, CatalogArtwork, CatalogCard, CatalogCards, CatalogSong } from './CatalogCards';
 
 const LAYOUT_STORAGE_KEY = 'addons:state:host:catalogue-layout:v1';
 type CatalogueLayout = 'cards' | 'table';
@@ -20,6 +22,9 @@ function readLayout(): CatalogueLayout {
 interface SearchResultsTableProps {
   query: string;
   artistFilter: string;
+  albumFilter: string;
+  albums: readonly { id: string; label: string }[];
+  onAlbumChange: (album: string) => void;
   /** True while the table lists the catalogues instead of a search term. */
   browsing?: boolean;
   results: SearchResultRow[];
@@ -41,11 +46,12 @@ interface SearchResultsTableProps {
   onNextPage: () => void;
   onPageSizeChange: (pageSize: number) => void;
   onClearSearch: () => void;
+  onShowShortcuts: () => void;
   onArtistSearch: (artist: string) => void;
   focusResultUrl?: string | null;
   onResultFocused?: () => void;
 }
-export function SearchResultsTable({ query, artistFilter, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
+export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
   const [layout, setLayout] = useState(readLayout);
   const resultRowsRef = useRef(new Map<number, HTMLElement>());
   const chooseLayout = (next: CatalogueLayout) => {
@@ -73,7 +79,9 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
   const listsSomething = Boolean(query) || browsing;
   const emptyMessage = providerCount === 0
     ? 'Ative um complemento em Configurações para ver as músicas.'
-    : query ? 'Nenhum resultado encontrado.' : 'O catálogo está vazio.';
+    : albumFilter ? 'Nenhuma música corresponde ao filtro de álbum.'
+      : query ? 'Nenhum resultado encontrado.' : 'O catálogo está vazio.';
+  const albumLabels = new Map(albums.map(({ id, label }) => [id, label]));
 
   useEffect(() => {
     const first = firstRowOnPageChangeRef.current;
@@ -126,6 +134,35 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
       if (event.key === 'Enter' && target?.closest('button, a')) return;
 
       const activeRowIndex = Number(target?.closest<HTMLElement>('[data-result-index]')?.dataset.resultIndex);
+      const activeCard = layout === 'cards' ? resultRowsRef.current.get(activeRowIndex) : undefined;
+      const horizontalArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+      const verticalArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+      if (activeCard && (horizontalArrow || verticalArrow)) {
+        event.preventDefault();
+        if (loading) return;
+        // Match the visible grid so keyboard movement also follows a responsive reflow.
+        const axis = horizontalArrow ? 'offsetLeft' : 'offsetTop';
+        const crossAxis = horizontalArrow ? 'offsetTop' : 'offsetLeft';
+        const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+        let neighbor: HTMLElement | undefined;
+        let nearestDistance = Infinity;
+        let outerColumn = horizontalArrow;
+        for (const card of resultRowsRef.current.values()) {
+          const distance = (card[axis] - activeCard[axis]) * direction;
+          if (distance <= 0) continue;
+          outerColumn = false;
+          if (card[crossAxis] === activeCard[crossAxis] && distance < nearestDistance) {
+            neighbor = card;
+            nearestDistance = distance;
+          }
+        }
+        if (neighbor) {
+          neighbor.focus();
+          return;
+        }
+        if (!outerColumn || (direction < 0 ? !canGoPrevious : !canGoNext)) return;
+      }
+
       if (event.key === 'Enter' && Number.isInteger(activeRowIndex) && activeRowIndex >= 0) {
         const result = results[activeRowIndex];
         if (result) {
@@ -136,7 +173,7 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
         return;
       }
 
-      if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+      if ((horizontalArrow && (layout === 'table' || activeCard)) || ['Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
         if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
         event.preventDefault();
         if (loading) return;
@@ -156,7 +193,7 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
         return;
       }
 
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      if (!verticalArrow) return;
       if (loading) return;
       if (target?.closest('textarea, select, [contenteditable="true"]')) return;
       if (target?.closest('input') && !searchField) return;
@@ -184,7 +221,7 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [canGoNext, canGoPrevious, keyboardActive, loading, onClearSearch, onPageChange, onLastPage, onNextPage, onPreviousPage, page, results]);
+  }, [canGoNext, canGoPrevious, keyboardActive, layout, loading, onClearSearch, onPageChange, onLastPage, onNextPage, onPreviousPage, page, results]);
 
   const renderPagination = (ariaLabel: string) => (
     <nav className="host-catalog-pagination" aria-label={ariaLabel}>
@@ -197,23 +234,14 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
   );
 
   const fieldFor = (result: SearchResultRow, id: string) => result.displayFields?.find((field) => field.id === id);
-  const renderArtwork = (result: SearchResultRow) => {
-    const src = fieldFor(result, 'artist')?.image || result.image;
-    return (
-      <span className="host-catalog-artwork" aria-hidden="true">
-        <span>{result.emoji || '♫'}</span>
-        {src && <img src={src} alt="" width={120} height={120} loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} />}
-      </span>
-    );
-  };
   const renderTitle = (result: SearchResultRow) => {
     const song = fieldFor(result, 'song');
-    return <a className="host-catalog-song" href={href(resultRoute(song?.url ?? result.url))}>{song?.value ?? result.name}</a>;
+    return <CatalogSong title={song?.value ?? result.name} href={href(resultRoute(song?.url ?? result.url))} />;
   };
   const renderArtist = (result: SearchResultRow) => {
     const artist = fieldFor(result, 'artist')?.value;
     return artist && artist !== 'Unknown artist'
-      ? <button className="host-search-artist-filter" type="button" onClick={() => onArtistSearch(artist)} aria-label={`Ver músicas de ${artist}`}>{artist}</button>
+      ? <CatalogArtist artist={artist} onArtistSearch={onArtistSearch} />
       : null;
   };
   const renderVersions = (result: SearchResultRow) => {
@@ -221,9 +249,18 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
     if (!versions) return null;
     return <strong className="host-catalog-versions">{versions} {versions === '1' ? 'versão' : 'versões'}</strong>;
   };
+  const renderAlbum = (result: SearchResultRow) => {
+    const album = catalogueAlbum(result);
+    if (!album) return null;
+    const text = album.title
+      ? `Álbum: ${album.title}${album.year ? ` (${album.year})` : ''}`
+      : albumLabels.get(album.id) ?? 'Capa sem título';
+    return <div className="host-catalog-detail">{text}</div>;
+  };
   const renderField = (result: SearchResultRow, id: string) => {
-    if (id === 'name') return <div className="host-catalog-song-cell">{renderArtwork(result)}<div>{renderTitle(result)}<div className="host-catalog-detail">{result.sourceAddonName}</div></div></div>;
-    if (id === 'song') return <div className="host-catalog-song-cell">{renderArtwork(result)}{renderTitle(result)}</div>;
+    if (id === 'name' || id === 'song') return <div className="host-catalog-song-cell"><CatalogArtwork result={result} />
+      <div>{renderTitle(result)}{renderAlbum(result)}{id === 'name' && <div className="host-catalog-detail">{result.sourceAddonName}</div>}</div>
+    </div>;
     if (id === 'artist') return renderArtist(result) ?? '—';
     if (id === 'versions') return renderVersions(result) ?? '—';
     if (id === 'type') return <code>{result.type}</code>;
@@ -242,22 +279,40 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
   ];
   const title = query ? 'Resultados da busca' : layout === 'cards' ? 'Catálogo de músicas' : 'Catálogo';
   const showPagination = results.length > 0 || canGoPrevious || canGoNext;
+  const catalogueCount = (
+    <span role="status" className="host-catalog-count">
+      {loading ? 'Carregando…' : `${results.length} ${results.length === 1 ? 'música' : 'músicas'}`}
+    </span>
+  );
 
   return (
     <section className={`host-search-results is-${layout}`} lang="pt-BR" aria-label="Catálogo e resultados">
-      <h1>{title}</h1>
-      {query && <p className="host-catalog-description">{artistFilter ? `Músicas de “${artistFilter}”` : `Busca por “${query}”`}</p>}
+      {artistFilter ? (
+        <div className="host-artist-catalog-heading">
+          <h2 className="host-artist-songs-title">Músicas</h2>
+          {listsSomething && catalogueCount}
+        </div>
+      ) : <h1>{title}</h1>}
+      {query && !artistFilter && <p className="host-catalog-description">Busca por “{query}”</p>}
       {!query && layout === 'table' && browsing && <p className="host-catalog-description">
         Todas as músicas publicadas ({providerCount} {providerCount === 1 ? 'complemento ativo' : 'complementos ativos'}).
       </p>}
       {listsSomething && (
-        <div className="host-catalog-toolbar">
-          <div className="host-catalog-options">
-            <span role="status" className="host-catalog-count">
-              {loading ? 'Carregando…' : `${results.length} ${results.length === 1 ? 'música' : 'músicas'}`}
-            </span>
+        <div className={`host-catalog-toolbar${artistFilter ? ' is-artist-toolbar' : ''}`}>
+          <div className="host-catalog-options host-catalog-filters" role="group" aria-label="Filtros do catálogo">
+            {!artistFilter && catalogueCount}
+            {artistFilter && (albums.length > 0 || albumFilter) && (
+              <label className="host-search-page-size host-catalog-album-filter">
+                <span>Álbum</span>
+                <select value={albumFilter} onChange={(event) => onAlbumChange(event.target.value)}>
+                  <option value="">Todos os álbuns</option>
+                  {albumFilter && !albumLabels.has(albumFilter) && <option value={albumFilter}>Álbum indisponível</option>}
+                  {albums.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
+            )}
             {Boolean(searchOrderOptions?.length) && (
-              <label className="host-search-page-size">
+              <label className="host-search-page-size host-catalog-sort">
                 <span>Ordenar por</span>
                 <select value={searchOrder} onChange={(event) => onSearchOrderChange?.(event.target.value)}>
                   <option value="">{artistFilter ? 'Título da música' : browsing ? 'Atualização recente' : 'Relevância'}</option>
@@ -265,22 +320,21 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
                 </select>
               </label>
             )}
-            <label className="host-search-page-size">
-              <span>Itens por página</span>
+            <label className="host-search-page-size host-catalog-page-size">
+              <span>{artistFilter ? 'Por página' : 'Itens por página'}</span>
               <select aria-label="Itens por página" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}>
                 {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
               </select>
             </label>
           </div>
-          <div className="host-catalog-options">
-            <div className="host-catalog-layout" role="group" aria-label="Modo de exibição">
-              <button type="button" aria-pressed={layout === 'cards'} onClick={() => chooseLayout('cards')}>Cards</button>
-              <button type="button" aria-pressed={layout === 'table'} onClick={() => chooseLayout('table')}>Tabela</button>
+          <div className="host-catalog-options host-catalog-actions">
+            <div className="host-catalog-view-actions">
+              <div className="host-catalog-layout" role="group" aria-label="Modo de exibição">
+                <button type="button" aria-pressed={layout === 'cards'} onClick={() => chooseLayout('cards')}>Cards</button>
+                <button type="button" aria-pressed={layout === 'table'} onClick={() => chooseLayout('table')}>Tabela</button>
+              </div>
+              <button type="button" aria-haspopup="dialog" aria-keyshortcuts="?" onClick={onShowShortcuts}>⌨ Atalhos</button>
             </div>
-            <details className="host-catalog-shortcuts">
-              <summary>⌨ Atalhos</summary>
-              <p>Use ↑ e ↓ para escolher uma música e Enter para abrir. Use ← e → para trocar de página, Home e End para ir ao início ou ao fim, e Page Up e Page Down para avançar ou voltar cinco páginas. Esc limpa a busca.</p>
-            </details>
             {showPagination && renderPagination('Paginação do catálogo')}
           </div>
         </div>
@@ -296,20 +350,19 @@ export function SearchResultsTable({ query, artistFilter, browsing = false, resu
       {results.length === 0 ? (
         <p className="host-catalog-empty">{loading ? 'Consultando complementos…' : emptyMessage}</p>
       ) : layout === 'cards' ? (
-        <ul className="host-catalog-grid">
+        <CatalogCards>
           {results.map((result, index) => (
-            <li className="host-catalog-card" key={result.key} data-result-index={index} tabIndex={-1}
-              ref={(node) => trackRow(index, node)} aria-label={`Abrir ${result.name}`} aria-keyshortcuts="Enter">
-              {renderArtwork(result)}
-              <div className="host-catalog-card-text">
-                {renderTitle(result)}
-                {renderArtist(result)}
+            <CatalogCard key={result.key} data-result-index={index} tabIndex={-1}
+              ref={(node) => trackRow(index, node)} aria-label={`Abrir ${result.name}`} aria-keyshortcuts="Enter"
+              artwork={<CatalogArtwork result={result} />} song={renderTitle(result)} artist={renderArtist(result)}
+              details={<>
+                {renderAlbum(result)}
                 {!displayFields && result.description && <div className="host-catalog-detail">{truncateDescription(result.description)}</div>}
-              </div>
-              {renderVersions(result)}
-            </li>
+              </>}
+              accessory={renderVersions(result)}
+            />
           ))}
-        </ul>
+        </CatalogCards>
       ) : (
         <div className="host-catalog-table-wrap">
           <table className="host-catalog-table">

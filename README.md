@@ -166,6 +166,7 @@ All documentation follows the same progression: it starts with the simplest expl
 8. [`docs/PACKAGES.md`](docs/PACKAGES.md) gathers each package's README and command.
 9. [`docs/CHORD-CHART.md`](docs/CHORD-CHART.md) explains the chord-chart data
    format, its controls, and what was reused from the AC projects.
+10. [`docs/DESIGN.md`](docs/DESIGN.md) specifies the visual identity, screens, and interaction patterns.
 
 ## Public contract v1
 

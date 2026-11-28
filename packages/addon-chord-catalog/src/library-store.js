@@ -1,9 +1,9 @@
-import { chartVersionRecord } from './chart-versions.js';
+import { chartVersionRecord, LOCAL_SCRAPER_ROOT } from './chart-versions.js';
 import { createMetadataSearchEntry } from './catalog.js';
-import { sourcePageUrls } from './source-page.js';
+import { publicUrl, sourcePageMetadata, sourceVideos } from './source-page.js';
 
 export const LIBRARY_DATABASE = 'addons:state:chord-catalog:v1';
-const LIBRARY_DATABASE_VERSION = 10;
+const LIBRARY_DATABASE_VERSION = 11;
 
 function artistSummary({ slug, name, ratings, songs }) {
   const trackRatings = songs?.flatMap(({ ratings }) => ratings ? [ratings] : []);
@@ -40,7 +40,18 @@ function compactLegacyChart(chart) {
   const source = chart?.scraperMetadata;
   if (!source) return false;
   delete chart.scraperMetadata;
-  Object.assign(chart, sourcePageUrls(source.page, chart.sourceUrl ?? source.sourceUrl));
+  const sourceUrl = chart.sourceUrl ?? source.sourceUrl;
+  const { canonicalUrl, imageUrl, ...page } = sourcePageMetadata(source.page, sourceUrl);
+  if (canonicalUrl) chart.canonicalUrl = canonicalUrl;
+  if (imageUrl) chart.imageUrl = imageUrl;
+  if (Object.keys(page).length) chart.page = page;
+  const videos = sourceVideos(chart.videos ?? source.chart?.videos);
+  if (videos) chart.videos = videos;
+  if (chart.artist) {
+    const artistSourceUrl = publicUrl(source.artist?.sourceUrl, sourceUrl);
+    if (artistSourceUrl) chart.artist.sourceUrl = artistSourceUrl;
+    if (Number.isSafeInteger(source.artist?.id)) chart.artist.id = source.artist.id;
+  }
   const genre = selectedGenre(chart.genre ?? source.artist?.genre);
   const statistics = selectedStatistics(chart.statistics ?? source.chart?.statistics);
   delete chart.chords;
@@ -83,9 +94,10 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
           cursor.continue();
         };
       }
-      const versions = db.createObjectStore('chartVersions', { keyPath: ['root', 'id'] });
-      versions.createIndex('work', 'work');
-      versions.createIndex('root', 'root');
+      const needsVersions = !db.objectStoreNames.contains('chartVersions');
+      const versions = needsVersions ? db.createObjectStore('chartVersions', { keyPath: ['root', 'id'] }) : undefined;
+      versions?.createIndex('work', 'work');
+      versions?.createIndex('root', 'root');
       if (!db.objectStoreNames.contains('sources')) db.createObjectStore('sources', { keyPath: 'root' });
       if (!db.objectStoreNames.contains('chunks')) {
         const chunks = db.createObjectStore('chunks', { keyPath: ['root', 'index'] });
@@ -121,7 +133,7 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
             }
             const entries = charts.map(createMetadataSearchEntry);
             search.put({ root, index, entries });
-            for (const { version } of entries) if (version) versions.put({ ...version, root });
+            if (versions) for (const { version } of entries) if (version) versions.put({ ...version, root });
             if (needsLocations) locations.put(chartLocations(root, index, charts));
           }
           cursor.continue();
@@ -149,7 +161,7 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
     });
   }
 
-  function replace(root, snapshot) {
+  function writeSnapshot(root, snapshot, [sources, chunks, search, locations, artistRelations, artistDirectory, versions]) {
     const parts = [];
     let charts = [];
     let size = 0;
@@ -160,34 +172,55 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
       size += bytes;
     }
     if (charts.length) parts.push(charts);
-    return execute('readwrite', (sources, chunks, search, locations, artistRelations, artistDirectory, versions) => {
-      if (snapshot?.artistRelations) replaceArtistRelations(artistRelations, artistDirectory, snapshot.artistRelations);
-      const oldLocations = locations.index('root').openKeyCursor(root);
-      oldLocations.onsuccess = () => {
-        if (oldLocations.result) { locations.delete(oldLocations.result.primaryKey); oldLocations.result.continue(); return; }
-        parts.forEach((charts, index) => locations.put(chartLocations(root, index, charts)));
-      };
-      const oldVersions = versions.index('root').openKeyCursor(root);
-      oldVersions.onsuccess = () => {
-        if (oldVersions.result) { versions.delete(oldVersions.result.primaryKey); oldVersions.result.continue(); return; }
-        for (const chart of snapshot?.charts ?? []) {
-          const version = chartVersionRecord(chart, root);
-          if (version) versions.put(version);
+    if (snapshot?.artistRelations) replaceArtistRelations(artistRelations, artistDirectory, snapshot.artistRelations);
+    const oldLocations = locations.index('root').openKeyCursor(root);
+    oldLocations.onsuccess = () => {
+      if (oldLocations.result) { locations.delete(oldLocations.result.primaryKey); oldLocations.result.continue(); return; }
+      parts.forEach((charts, index) => locations.put(chartLocations(root, index, charts)));
+    };
+    const oldVersions = versions.index('root').openKeyCursor(root);
+    oldVersions.onsuccess = () => {
+      if (oldVersions.result) { versions.delete(oldVersions.result.primaryKey); oldVersions.result.continue(); return; }
+      for (const chart of snapshot?.charts ?? []) {
+        const version = chartVersionRecord(chart, root);
+        if (version) versions.put(version);
+      }
+    };
+    const cached = search.index('root').openKeyCursor(root);
+    cached.onsuccess = () => {
+      if (cached.result) { search.delete(cached.result.primaryKey); cached.result.continue(); return; }
+      parts.forEach((charts, index) => search.put({ root, index, entries: charts.map(createMetadataSearchEntry) }));
+    };
+    const cursor = chunks.index('root').openKeyCursor(root);
+    cursor.onsuccess = () => {
+      if (cursor.result) { chunks.delete(cursor.result.primaryKey); cursor.result.continue(); return; }
+      if (snapshot) {
+        const { charts: ignoredCharts, artistRelations: ignoredRelations, ...metadata } = snapshot;
+        sources.put({ ...metadata, chunkCount: parts.length, chartCount: snapshot.charts.length });
+        parts.forEach((charts, index) => chunks.put({ root, index, charts }));
+      } else sources.delete(root);
+    };
+  }
+
+  function replace(root, snapshot) {
+    const chart = snapshot?.charts.length === 1 ? snapshot.charts[0] : undefined;
+    const version = root.startsWith(LOCAL_SCRAPER_ROOT) && chart?.sourceId === 'artist-portal-scraper'
+      ? chartVersionRecord(chart, root) : undefined;
+    return execute('readwrite', (...stores) => {
+      if (!version) return writeSnapshot(root, snapshot, stores);
+      const versions = stores[6];
+      const lookup = versions.index('work').getAll(version.work);
+      lookup.onsuccess = () => {
+        const sourceSuffix = `:scraper:${encodeURIComponent(chart.sourceUrl)}`;
+        const matches = lookup.result.filter((entry) => entry.directlyImported && entry.version === version.version
+          && entry.id.endsWith(sourceSuffix));
+        if (!matches.length) return writeSnapshot(root, snapshot, stores);
+        // Keep every previously issued content URL usable, including copies already imported under another root.
+        for (const { root: existingRoot, id } of matches) {
+          writeSnapshot(existingRoot, {
+            ...snapshot, root: existingRoot, charts: [{ ...chart, id, sourceRoot: existingRoot }],
+          }, stores);
         }
-      };
-      const cached = search.index('root').openKeyCursor(root);
-      cached.onsuccess = () => {
-        if (cached.result) { search.delete(cached.result.primaryKey); cached.result.continue(); return; }
-        parts.forEach((charts, index) => search.put({ root, index, entries: charts.map(createMetadataSearchEntry) }));
-      };
-      const cursor = chunks.index('root').openKeyCursor(root);
-      cursor.onsuccess = () => {
-        if (cursor.result) { chunks.delete(cursor.result.primaryKey); cursor.result.continue(); return; }
-        if (snapshot) {
-          const { charts: ignoredCharts, artistRelations: ignoredRelations, ...metadata } = snapshot;
-          sources.put({ ...metadata, chunkCount: parts.length, chartCount: snapshot.charts.length });
-          parts.forEach((charts, index) => chunks.put({ root, index, charts }));
-        } else sources.delete(root);
       };
     });
   }

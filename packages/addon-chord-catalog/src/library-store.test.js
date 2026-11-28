@@ -80,6 +80,7 @@ describe('persistent source library', () => {
     const chart = {
       id: 'one', title: 'A Noite', artist: { name: 'Tiê', image: 'artists/tie.png' },
       album: { title: 'Esmeraldas', firstReleasedYear: 2014 }, genre: { name: 'MPB' },
+      imageUrl: 'https://example.test/esm.jpg',
       key: 'C', capo: 2, tempo: 90, text: 'Private lyrics', scraperMetadata: { unused: true },
     };
     const root = 'https://example.test/cache/';
@@ -103,10 +104,10 @@ describe('persistent source library', () => {
     expect(await reopened.searchEntries()).toEqual([]);
   });
 
-  it.each([3, 4, 5])('migrates version %i blocks and indexes existing statistics', async (version) => {
+  it.each([3, 4, 5, 10])('migrates version %i blocks and indexes existing statistics and images', async (version) => {
     const indexedDB = new IDBFactory();
     const chart = { id: 'old', title: 'A Noite', artist: { name: 'Tiê' }, text: 'Original lyrics',
-      statistics: { allTimeViews: 42, listAppearances: 3 } };
+      statistics: { allTimeViews: 42, listAppearances: 3 }, imageUrl: 'https://example.test/esm.jpg' };
     await new Promise((resolve, reject) => {
       const request = indexedDB.open(LIBRARY_DATABASE, version);
       request.onupgradeneeded = () => {
@@ -114,18 +115,23 @@ describe('persistent source library', () => {
         db.createObjectStore('sources', { keyPath: 'root' });
         db.createObjectStore('chunks', { keyPath: ['root', 'index'] }).createIndex('root', 'root');
         if (version >= 4) db.createObjectStore('search', { keyPath: ['root', 'index'] }).createIndex('root', 'root');
-        if (version === 5) {
+        if (version >= 5) {
           const locations = db.createObjectStore('locations', { keyPath: ['root', 'index'] });
           locations.createIndex('root', 'root');
           locations.createIndex('ids', 'ids', { multiEntry: true });
+        }
+        if (version === 10) {
+          const versions = db.createObjectStore('chartVersions', { keyPath: ['root', 'id'] });
+          versions.createIndex('root', 'root');
+          versions.createIndex('work', 'work');
         }
       };
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
         const tx = db.transaction(Array.from(db.objectStoreNames), 'readwrite');
-        if (version >= 4) tx.objectStore('search').put({ root: 'old', index: 0, entries: [createMetadataSearchEntry({ ...chart, statistics: undefined })] });
-        if (version === 5) tx.objectStore('locations').put({ root: 'old', index: 0, ids: [chart.id] });
+        if (version >= 4) tx.objectStore('search').put({ root: 'old', index: 0, entries: [createMetadataSearchEntry({ ...chart, statistics: undefined, imageUrl: undefined })] });
+        if (version >= 5) tx.objectStore('locations').put({ root: 'old', index: 0, ids: [chart.id] });
         tx.objectStore('sources').put({ root: 'old', chartCount: 1, chunkCount: 1 });
         tx.objectStore('chunks').put({ root: 'old', index: 0, charts: [chart] });
         tx.oncomplete = () => { db.close(); resolve(); };
@@ -134,6 +140,7 @@ describe('persistent source library', () => {
     const store = createLibraryStore(indexedDB);
     expect((await store.searchEntries()).map(e => e.title)).toEqual(['A Noite']);
     expect((await store.searchEntries())[0].statistics).toEqual(chart.statistics);
+    expect((await store.searchEntries())[0].chart.imageUrl).toBe(chart.imageUrl);
     expect(await store.getChartsByIds(['old'])).toEqual([chart]);
     await store.remove('old');
     expect(await store.searchEntries()).toEqual([]);
@@ -197,8 +204,12 @@ describe('persistent source library', () => {
     const indexedDB = new IDBFactory();
     const root = 'https://example.test/old/';
     const chart = {
-      id: 'old', text: 'Dm', sourceUrl: root,
-      scraperMetadata: { page: { canonicalUrl: '/canonical/', imageUrl: '/cover.jpg' } },
+      id: 'old', text: 'Dm', sourceUrl: root, artist: { name: 'Artista', slug: 'artista' },
+      scraperMetadata: {
+        artist: { id: 5579, sourceUrl: '/artista/' },
+        page: { canonicalUrl: '/canonical/', imageUrl: '/cover.jpg', language: 'pt-BR' },
+        chart: { videos: { music: { url: 'https://youtu.be/d70UZSSDq1k' } } },
+      },
     };
     const original = { root, charts: [chart] };
     await new Promise((resolve, reject) => {
@@ -214,7 +225,10 @@ describe('persistent source library', () => {
     const store = createLibraryStore(indexedDB);
     const migrated = {
       id: 'old', text: 'Dm', sourceUrl: root, visits: 0,
+      artist: { id: 5579, name: 'Artista', slug: 'artista', sourceUrl: 'https://example.test/artista/' },
       canonicalUrl: 'https://example.test/canonical/', imageUrl: 'https://example.test/cover.jpg',
+      page: { language: 'pt-BR' },
+      videos: { music: { youtubeId: 'd70UZSSDq1k', url: 'https://www.youtube.com/watch?v=d70UZSSDq1k' } },
     };
     expect(await store.list()).toEqual([{ root, charts: [migrated] }]);
     expect(await store.getChartsByIds(['old'])).toEqual([migrated]);
@@ -223,6 +237,34 @@ describe('persistent source library', () => {
     expect(await store.list()).toEqual([{ root: original.root, charts: [] }]);
     await store.clear();
     expect(await store.list()).toEqual([]);
+  });
+
+  it('reimports a loose scraper version under its existing local identifier', async () => {
+    const store = createLibraryStore(new IDBFactory());
+    const baseUrl = 'https://www.cifraclub.com.br/joao-gilberto/samba-da-minha-terra/';
+    const sourceUrl = baseUrl + 'ao-vivo.html';
+    const prefix = 'https://local-upload.invalid/scraper/';
+    const oldRoot = prefix + '7b4c4e9ddce968c76f2a2d6c0e878da2b65e59a9f320ecf2f5b844462f2685ef/';
+    const newRoot = prefix + 'ecf730669d5c1875569cade67c4c12b89dd3ba7e2eb661441acd1040165710eb/';
+    const makeChart = (root, url) => ({
+      id: `source:${encodeURIComponent(root)}:scraper:${encodeURIComponent(url)}`,
+      sourceRoot: root, sourceId: 'artist-portal-scraper', sourceUrl: url, text: 'C',
+    });
+    const oldChart = makeChart(oldRoot, sourceUrl);
+    const freshChart = { ...makeChart(newRoot, sourceUrl), videos: { music: { youtubeId: 'd70UZSSDq1k' } } };
+    const siblingRoot = prefix + 'principal/';
+    const sibling = makeChart(siblingRoot, baseUrl);
+    const archiveRoot = 'https://local-upload.invalid/archive/';
+    const archived = makeChart(archiveRoot, sourceUrl);
+    await store.put({ root: oldRoot, charts: [oldChart] });
+    await store.put({ root: siblingRoot, charts: [sibling] });
+    await store.put({ root: archiveRoot, charts: [archived] });
+
+    await store.put({ root: newRoot, charts: [freshChart] });
+    expect(await store.getChartsByIds([oldChart.id, freshChart.id, sibling.id, archived.id])).toEqual([
+      { ...freshChart, id: oldChart.id, sourceRoot: oldRoot }, sibling, archived,
+    ]);
+    expect((await store.summaries()).map(({ root }) => root)).not.toContain(newRoot);
   });
 
   it('preserves the previous snapshot when a replacement cannot be serialized', async () => {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { importSource, importArchive, importScraperFiles, sha256, sourceLines, updateSources } from './source-import.js';
-import { toContentJson } from './payloads-core.js';
+import { toContentJson, toMeta } from './payloads-core.js';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { readFile } from 'node:fs/promises';
 import { encryptedTestArchive } from './test-crypto-fixture.js';
+import { IDBFactory } from 'fake-indexeddb';
+import { createLibraryStore } from './library-store.js';
 
 const ROOT = 'https://example.test/source-catalog/';
 
@@ -36,7 +38,8 @@ async function fixture({ broken = false, corrupt = false, sidecar = true, inline
   const envelope = (entityType, id, payload) => ({ sourceId: 'source-a', schemaVersion, entityType, sourceRecordId: id, payload });
   const rows = {
     artist: ['a', 'b'].map((id) => envelope('artist', id, { slug: id, name: `Artist ${id}` })),
-    musicalWork: ['a', 'b'].map((id) => envelope('musicalWork', `work-${id}`, { title: 'Same title', artistSlug: id, identityKey: `work-${id}` })),
+    musicalWork: ['a', 'b'].map((id) => envelope('musicalWork', `work-${id}`, { title: 'Same title', artistSlug: id, identityKey: `work-${id}`,
+      ...(id === 'a' ? { album: { title: 'Álbum de estreia', firstReleasedYear: 1976 } } : {}) })),
     playableVersion: ['a', 'b'].map((id) => envelope('playableVersion', `version-${id}`, { title: 'Original', musicalWorkKey: `work-${id}`, artistSlug: id, sourceKey: 'C', instrumentId: 'guitar', tuningId: 'guitar-standard' })),
     chordChart: ['a', 'b'].map((id) => envelope('chordChart', `chart-${id}`, { playableVersionSourceRecordId: broken ? 'missing' : `version-${id}`, rawText: `[Verse]\nC   G\nSong ${id}` })),
   };
@@ -71,6 +74,8 @@ describe('Source Catalog importer', () => {
     expect(snapshot.charts.map((chart) => chart.artist.name)).toEqual(['Artist a', 'Artist b']);
     expect(new Set(snapshot.charts.map((chart) => chart.id)).size).toBe(2);
     expect(snapshot.charts[0].checksum).toBe(await sha256(snapshot.charts[0].text));
+    expect(snapshot.charts[0].album).toEqual({ title: 'Álbum de estreia', firstReleasedYear: 1976 });
+    expect(snapshot.charts[1]).not.toHaveProperty('album');
   });
   it('supports checksums only in descriptors or only in the sidecar', async () => {
     for (const options of [{ sidecar: false }, { inline: false }]) {
@@ -119,8 +124,12 @@ const SCRAPER_TEXT = '[Intro]\r\nC   G\r\n  Canção brasileira  \r\n';
 async function scraperZip({ prefix = 'downloads/artist/', changeText = false, missingText = false } = {}) {
   const data = {
     source: 'Cifra Club', sourceUrl: 'https://www.cifraclub.com.br/artist/song/', collectedAt: '2026-10-18T12:00:00Z',
-    artist: { name: 'Artista', slug: 'artist', genre: { name: 'MPB' } }, title: 'Canção',
-    page: { canonicalUrl: 'https://www.cifraclub.com.br/artist/canonical/', imageUrl: '/images/song.jpg' },
+    artist: { id: 5579, name: 'Artista', slug: 'artist', sourceUrl: '/artist/', genre: { id: 39, name: 'MPB', slug: 'mpb' } }, title: 'Canção',
+    page: {
+      canonicalUrl: 'https://www.cifraclub.com.br/artist/canonical/', imageUrl: '/images/song.jpg',
+      language: 'pt-BR', title: 'Canção - Artista - Cifra Club',
+      extractionSelector: 'pre[data-chord-content]', structuredVersionFound: false,
+    },
     file: { name: 'song.txt', sha256: await sha256(SCRAPER_TEXT), bytes: strToU8(SCRAPER_TEXT).length },
     chart: { displayedKey: 'C', capo: 2, tuning: 'E A D G B E', instrument: { slug: 'cifra-group' }, composers: ['Compositor'], version: { name: 'Principal' }, statistics: { allTimeViews: 1234, listAppearances: 42 } },
     chords: [{ name: 'C', shapes: { guitar: ['X 3 2 0 1 0'] } }, { name: 'G' }],
@@ -294,9 +303,84 @@ describe('ZIP source imports', () => {
     expect(snapshot.charts[0]).not.toHaveProperty('scraperMetadata');
     expect(snapshot.charts[0]).not.toHaveProperty('chords');
     const payload = toContentJson(snapshot.charts[0], { baseUrl: 'https://example.test/', checksum: snapshot.charts[0].checksum });
-    expect(payload.musicalWork.genre).toEqual({ name: 'MPB' });
+    expect(payload.musicalWork).toMatchObject({
+      artistId: 5579, artistName: 'Artista', artistSlug: 'artist', artistSourceUrl: 'https://www.cifraclub.com.br/artist/',
+      genre: data.artist.genre,
+    });
     expect(payload.playableVersion.statistics).toEqual({ allTimeViews: 1234, listAppearances: 42 });
-    expect(payload.source).toMatchObject({ canonicalUrl: data.page.canonicalUrl, imageUrl: 'https://www.cifraclub.com.br/images/song.jpg' });
+    expect(payload.source).toMatchObject({ ...data.page, imageUrl: 'https://www.cifraclub.com.br/images/song.jpg' });
+    expect(toMeta({
+      ...snapshot.charts[0],
+      artist: { ...snapshot.charts[0].artist, image: '/artist.jpg' },
+    }, 'https://example.test/').displayFields).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'artist', image: 'https://example.test/artist.jpg' }),
+      expect.objectContaining({ id: 'song', image: 'https://www.cifraclub.com.br/images/song.jpg' }),
+    ]));
+    const portraitUrl = 'https://akamai.sscdn.co/letras/360x360/fotos/a/b/c/d/portrait.jpg';
+    const portraitFields = toMeta({ ...snapshot.charts[0], imageUrl: portraitUrl }, 'https://example.test/').displayFields;
+    expect(portraitFields.find(({ id }) => id === 'artist')?.image).toBe(portraitUrl);
+    expect(portraitFields.find(({ id }) => id === 'album')?.image).toBeUndefined();
+    const albumCover = 'https://akamai.sscdn.co/letras/360x360/albuns/a/b/c/d/cover.jpg';
+    const resizedCover = albumCover.replace('360x360', '180x180');
+    const coverFields = toMeta({ ...snapshot.charts[0], imageUrl: resizedCover }, 'https://example.test/').displayFields;
+    expect(coverFields.find(({ id }) => id === 'artist')?.image).toBeUndefined();
+    expect(coverFields.find(({ id }) => id === 'album')).toMatchObject({ value: '—', image: albumCover });
+
+    const files = unzipSync(bytes);
+    const metadataPath = Object.keys(files).find((path) => path.endsWith('.source.json'));
+    files[metadataPath] = strToU8(JSON.stringify({
+      ...data, page: { ...data.page, imageUrl: portraitUrl },
+      song: { album: { title: 'Álbum de estreia', firstReleasedYear: 1976 }, image: { x1: resizedCover } },
+    }));
+    const named = await importSource(ZIP_URL, zipFetch(zipSync(files)));
+    const namedFields = toMeta(named.charts[0], 'https://example.test/').displayFields;
+    expect(namedFields.find(({ id }) => id === 'album')).toMatchObject({ value: 'Álbum de estreia', detail: '1976', image: albumCover });
+    expect(namedFields.find(({ id }) => id === 'artist')?.image).toBe(portraitUrl);
+  });
+
+  it('restores source metadata and per-version video links from IndexedDB after import', async () => {
+    const { data } = await scraperZip();
+    data.chart.videos = {
+      music: { youtubeId: 'XpqqjU7u5Yc', url: 'https://example.test/ignored' },
+      lesson: { url: 'https://youtu.be/-xTvXycX-h8' },
+    };
+    const indexedDB = new IDBFactory();
+    const readChart = async () => {
+      const { snapshots } = await importScraperFiles(new Map(Object.entries({
+        'song.txt': strToU8(SCRAPER_TEXT),
+        'song.source.json': strToU8(JSON.stringify(data)),
+      })));
+      const [snapshot] = snapshots;
+      await createLibraryStore(indexedDB).put(snapshot);
+      const [chart] = await createLibraryStore(indexedDB).getChartsByIds([snapshot.charts[0].id]);
+      return chart;
+    };
+
+    const chart = await readChart();
+    expect(chart).toMatchObject({
+      artist: { id: 5579, name: data.artist.name, slug: data.artist.slug, sourceUrl: 'https://www.cifraclub.com.br/artist/' },
+      genre: data.artist.genre,
+      canonicalUrl: data.page.canonicalUrl,
+      imageUrl: 'https://www.cifraclub.com.br/images/song.jpg',
+      page: {
+        language: 'pt-BR', title: data.page.title,
+        extractionSelector: data.page.extractionSelector, structuredVersionFound: false,
+      },
+      videos: {
+        music: { youtubeId: 'XpqqjU7u5Yc', url: 'https://www.youtube.com/watch?v=XpqqjU7u5Yc' },
+        lesson: { youtubeId: '-xTvXycX-h8', url: 'https://www.youtube.com/watch?v=-xTvXycX-h8' },
+      },
+    });
+    expect(toContentJson(chart, { baseUrl: ROOT }).externalLinks).toEqual([
+      { label: 'YouTube', url: 'https://www.youtube.com/watch?v=XpqqjU7u5Yc' },
+      { label: 'Aula no YouTube', url: 'https://www.youtube.com/watch?v=-xTvXycX-h8' },
+      { label: 'YouTube Music', url: 'https://music.youtube.com/search?q=Artista+Can%C3%A7%C3%A3o' },
+    ]);
+    data.chart.videos.music.youtubeId = '../anything';
+    const links = toContentJson(await readChart(), { baseUrl: ROOT }).externalLinks;
+    expect(links[0].url).toBe('https://www.youtube.com/results?search_query=Artista+Can%C3%A7%C3%A3o');
+    expect(toContentJson({ ...chart, videos: { music: 'd70UZSSDq1k' } }, { baseUrl: ROOT }).externalLinks[0].url)
+      .toBe('https://www.youtube.com/watch?v=d70UZSSDq1k');
   });
 
   it('imports multiple artists together and reports auxiliary TXT files without metadata', async () => {

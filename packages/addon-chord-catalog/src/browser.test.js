@@ -105,10 +105,39 @@ it('lists a song once under its principal and links both ways to its deduplicate
     { label: 'Principal', url: principalUrl, current: true },
     { label: 'Simplificada', url: plainUrl, current: false },
   ]);
-  expect((await payload('./text/chart/simple/content.json')).contentVersions).toEqual([
+  const simplePayload = await payload('./text/chart/simple/content.json');
+  expect(simplePayload.playableVersion.label).toBe('Simplificada');
+  expect(simplePayload.contentVersions).toEqual([
     { label: 'Principal', url: principalUrl, current: false },
     { label: 'Simplificada', url: plainUrl, current: true },
   ]);
+});
+
+it('reopens a saved scraper version after its source root changes', async () => {
+  const sourceUrl = 'https://www.cifraclub.com.br/artist/song/';
+  const original = { id: 'main', sourceId: 'artist-portal-scraper', sourceUrl, title: 'Song', text: 'C' };
+  const version = {
+    ...original, id: 'reimported', sourceUrl: sourceUrl + 'sgkkmpm.html', versionLabel: 'Versão 3', text: 'D',
+    imageUrl: 'https://example.test/cover.jpg',
+  };
+  const charts = [original, version];
+  stored.getChartsByIds.mockReset().mockImplementation(async (ids) => charts.filter(({ id }) => ids.includes(id)));
+  stored.getChartVersions.mockReset().mockImplementation(async (work) => charts
+    .map((chart) => chartVersionRecord(chart, 'archive')).filter((record) => record.work === work));
+  vi.stubGlobal('location', { origin: 'http://localhost:5280' });
+  await setup({ registerService: vi.fn() });
+
+  const savedUrl = (versionUrl, extension) => {
+    const id = `source:${encodeURIComponent('https://local-upload.invalid/scraper/old-root/')}:scraper:${encodeURIComponent(versionUrl)}`;
+    return new URL(`./text/chart/${encodeURIComponent(id)}/content.${extension}`, import.meta.url).href;
+  };
+  const response = await request({ url: savedUrl(version.sourceUrl, 'json') });
+  expect(response.status).toBe(200);
+  expect(JSON.parse(response.body)).toMatchObject({
+    id: version.id, source: { imageUrl: version.imageUrl }, playableVersion: { label: version.versionLabel },
+  });
+  expect(await request({ url: savedUrl(version.sourceUrl, 'txt') })).toMatchObject({ status: 200, body: 'D' });
+  expect(await request({ url: savedUrl(sourceUrl + 'missing.html', 'json') })).toMatchObject({ status: 404 });
 });
 
 it('loads a standalone relationship file and links compatible chart pages to the local profile', async () => {
@@ -124,6 +153,10 @@ it('loads a standalone relationship file and links compatible chart pages to the
   stored.getArtistRelations.mockReset().mockImplementation(async (slug) =>
     stored.putArtistRelations.mock.lastCall[0].find((artist) => artist.slug === slug));
   const chart = { id: 'song', title: 'Song', text: 'C', sourceId: 'artist-portal-scraper', artist: { name: 'Artist', slug: 'artist' } };
+  const portrait = 'https://example.test/portrait.jpg';
+  stored.searchEntries.mockResolvedValue([createMetadataSearchEntry({
+    id: 'other-song', title: 'Other Song', text: 'C', artist: { name: 'Other', slug: 'other', image: portrait },
+  })]);
   stored.getChartsByIds.mockReset().mockResolvedValue([chart]);
   await setup({ registerService: vi.fn() });
   const response = await createTab().run('import-artist-relations', {
@@ -132,8 +165,11 @@ it('loads a standalone relationship file and links compatible chart pages to the
   expect(response.body).toContain('artist-relations.v1.json: 2 artist profiles');
   const openedUrl = new URL('./text/chart/song/content.json', import.meta.url).href;
   const opened = JSON.parse((await request({ url: openedUrl })).body);
+  const storedRecord = await request({ url: opened.localChartRecordUrl });
+  expect(storedRecord).toMatchObject({ status: 200, contentType: 'application/json' });
+  expect(JSON.parse(storedRecord.body)).toEqual(chart);
   const profile = JSON.parse((await request({ url: opened.artistRelationsUrl })).body);
-  expect(profile.related).toMatchObject([{ slug: 'other', discovery: { jev: 'both' } }]);
+  expect(profile.related).toMatchObject([{ slug: 'other', discovery: { jev: 'both' }, image: portrait }]);
 
   vi.stubGlobal('fetch', vi.fn(async () => new Response('invalid JSON')));
   const failed = await createTab().run('import-artist-relations', {
@@ -232,27 +268,38 @@ it('copies all artists as TSV in both orders using the metadata index', async ()
 });
 
 describe('browser catalogue navigation cache', () => {
-  it('compares details to the maximum across all sources and refreshes it after a source is removed', async () => {
+  it('finds artist portraits and view counts across sources and refreshes them after removal', async () => {
+    const artist = { name: 'First artist', slug: 'first-artist' };
     const opened = {
-      id: 'opened', title: 'Opened chart', artist: { name: 'First artist' }, text: 'C',
+      id: 'opened', title: 'Opened chart', artist, text: 'C',
+      imageUrl: 'https://akamai.sscdn.co/letras/360x360/albuns/album.jpg',
       key: 'C', statistics: { allTimeViews: 250 },
     };
-    const mostViewed = { id: 'leader', title: 'Another chart', statistics: { allTimeViews: 1000 } };
+    const portrait = 'https://akamai.sscdn.co/letras/360x360/fotos/artist.jpg';
+    const mostViewed = {
+      id: 'leader', title: 'Another chart', artist, sourceId: 'artist-portal-scraper', imageUrl: portrait,
+      statistics: { allTimeViews: 1000 },
+    };
     const entries = [opened, mostViewed].map(createMetadataSearchEntry);
     stored.searchEntries.mockReset().mockResolvedValue(entries);
     stored.getChartsByIds.mockReset().mockResolvedValue([opened]);
     stored.remove.mockReset().mockImplementation(async () => { stored.searchEntries.mockResolvedValue(entries.slice(0, 1)); });
     vi.stubGlobal('location', { origin: 'http://localhost:5280' });
     await setup({ registerService: vi.fn() });
-    const stats = async () => JSON.parse((await request({
+    const details = async () => JSON.parse((await request({
       url: new URL('./text/chart/opened/content.json', import.meta.url).href,
-    })).body).playableVersion.statistics;
+    })).body);
 
-    expect(await stats()).toEqual({ allTimeViews: 250, catalogueMaxViews: 1000 });
-    expect(await stats()).toEqual({ allTimeViews: 250, catalogueMaxViews: 1000 });
+    expect(await details()).toMatchObject({
+      playableVersion: { statistics: { allTimeViews: 250, catalogueMaxViews: 1000 } },
+      musicalWork: { artistImage: portrait },
+    });
+    expect((await details()).playableVersion.statistics.catalogueMaxViews).toBe(1000);
     expect(stored.searchEntries).toHaveBeenCalledTimes(1);
     await createTab().run('delete', { deleteSource: 'https://example.test/leader/' });
-    expect(await stats()).toEqual({ allTimeViews: 250, catalogueMaxViews: 250 });
+    const updated = await details();
+    expect(updated.playableVersion.statistics).toEqual({ allTimeViews: 250, catalogueMaxViews: 250 });
+    expect(updated.musicalWork).not.toHaveProperty('artistImage');
     expect(stored.searchEntries).toHaveBeenCalledTimes(2);
   });
 

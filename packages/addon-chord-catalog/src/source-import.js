@@ -2,7 +2,7 @@ import { LOCAL_SCRAPER_ROOT, sourceCatalogVersion } from './chart-versions.js';
 import { MAX_ARCHIVE_BYTES, readZip } from './zip-source.js';
 import { readTarZstd } from './tar-zstd-source.js';
 import { decryptArchive } from './archive-crypto.js';
-import { sourcePageUrls } from './source-page.js';
+import { publicUrl, scraperAlbumCover, sourcePageMetadata, sourceVideos } from './source-page.js';
 import { readArchiveArtistRelations } from './artist-relations.js';
 
 const ENTITY_TYPES = new Set(['artist', 'musicalWork', 'playableVersion', 'chordChart', 'voicing', 'chordAlias']);
@@ -106,6 +106,17 @@ function usedStatistics(value) {
   return Object.keys(statistics).length ? statistics : undefined;
 }
 
+function usedAlbum(value, coverImage) {
+  const title = typeof value?.title === 'string' ? value.title.trim() : '';
+  const year = value?.firstReleasedYear;
+  if (!title && !coverImage) return undefined;
+  return {
+    ...(title ? { title } : {}),
+    ...(title && Number.isSafeInteger(year) && year > 0 ? { firstReleasedYear: year } : {}),
+    ...(coverImage ? { coverImage } : {}),
+  };
+}
+
 function uniqueIndex(rows, key, context) {
   const index = new Map();
   for (const row of rows) {
@@ -131,10 +142,12 @@ export async function chartsFromRecords(root, manifest, rows) {
     const id = `source:${encodeURIComponent(root)}:${encodeURIComponent(manifest.id)}:${encodeURIComponent(row.sourceRecordId)}`;
     const genre = usedGenre(artist.payload.genre);
     const statistics = usedStatistics(version.payload.statistics);
+    const album = usedAlbum(work.payload.album ?? { title: work.payload.albumTitle, firstReleasedYear: work.payload.firstReleasedYear });
     charts.push({
       id, title: requiredText(work.payload.title, 'musical work title'),
       artist: { name: requiredText(artist.payload.name, 'artist name'), slug: artist.payload.slug },
       ...(genre ? { genre } : {}),
+      ...(album ? { album } : {}),
       text, checksum: await sha256(text), key: version.payload.sourceKey ?? '',
       capo: version.payload.capo ?? 0, tempo: version.payload.tempo ?? 0,
       ...(statistics ? { statistics } : {}),
@@ -236,19 +249,34 @@ async function importScraper(root, files) {
     const instrument = { 'cifra-group': 'guitar', guitar: 'guitar', ukulele: 'ukulele', cavaco: 'cavaquinho', keyboard: 'keyboard', bass: 'bass' }[details.instrument?.slug];
     const genre = usedGenre(data.artist.genre);
     const statistics = usedStatistics(details.statistics);
+    const videos = sourceVideos(details.videos);
+    const { canonicalUrl, imageUrl, ...page } = sourcePageMetadata(data.page, sourceUrl);
+    const artistSourceUrl = publicUrl(data.artist.sourceUrl, sourceUrl);
+    const cover = scraperAlbumCover(imageUrl)
+      ?? scraperAlbumCover(data.song?.image?.x2) ?? scraperAlbumCover(data.song?.image?.x1);
+    const album = usedAlbum(data.song?.album ?? data.album, cover);
     const chart = {
       id: `source:${encodeURIComponent(root)}:scraper:${encodeURIComponent(sourceUrl)}`,
       title: requiredText(data.title, 'chart title'),
-      artist: { name: requiredText(data.artist.name, 'artist name'), slug: requiredText(data.artist.slug, 'artist slug') },
+      artist: {
+        name: requiredText(data.artist.name, 'artist name'),
+        slug: requiredText(data.artist.slug, 'artist slug'),
+        ...(Number.isSafeInteger(data.artist.id) ? { id: data.artist.id } : {}),
+        ...(artistSourceUrl ? { sourceUrl: artistSourceUrl } : {}),
+      },
       ...(genre ? { genre } : {}),
+      ...(album ? { album } : {}),
       ...(statistics ? { statistics } : {}),
+      ...(videos ? { videos } : {}),
       text, checksum, key: details.displayedKey ?? details.originalKey ?? '', capo: details.capo ?? 0,
       tempo: details.strummings?.find((item) => Number.isFinite(item.bpm))?.bpm ?? 0,
       time: '', difficulty: 5, composers: Array.isArray(details.composers) ? details.composers.filter((value) => typeof value === 'string') : [],
       tags: genre?.name ? [genre.name] : [], visits: statistics?.allTimeViews ?? 0,
       updatedAt: details.sourceUpdatedAt ?? data.collectedAt, collectedAt: data.collectedAt,
       sourceRoot: root, sourceId: 'artist-portal-scraper', sourceName: data.source ?? 'Artist Portal Scraper', sourceUrl,
-      ...sourcePageUrls(data.page, sourceUrl),
+      ...(canonicalUrl ? { canonicalUrl } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(Object.keys(page).length ? { page } : {}),
       versionLabel: details.version?.name ?? 'Imported version', instrumentId: instrument ?? details.instrument?.slug ?? 'unknown',
       tuningId: instrument === 'guitar' && details.tuning === 'E A D G B E' ? 'guitar-standard' : undefined,
       tuning: details.tuning,

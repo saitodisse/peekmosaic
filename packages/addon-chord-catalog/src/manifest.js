@@ -100,6 +100,10 @@ const chartSourceSchema = object('Origin and licence of the delivered chart.', '
   catalogueUrl: string('Archive or catalogue used to import the chart.', 'public', 'uri'),
   canonicalUrl: string('Canonical URL declared on the source page.', 'public', 'uri'),
   imageUrl: string('Image URL declared on the source page.', 'public', 'uri'),
+  language: string('Language declared on the source page.'),
+  title: string('Title declared on the source page.'),
+  extractionSelector: string('CSS selector used to extract the chart.'),
+  structuredVersionFound: { type: 'boolean', description: 'Whether the source provided structured version metadata.', classification: 'public' },
   license: string('Licence declared for the text.'),
   notice: string('Optional provenance notice.'),
 }, ['name', 'provider', 'origin', 'url']);
@@ -127,10 +131,17 @@ const chartJsonSchema = object('Structured chart payload consumed by a renderer.
   description: string('Artist, key, and tempo in one line.'),
   extract: string('Notation summary in one sentence.'),
   artistRelationsUrl: string('Optional device-local artist profile and relationship URL.', 'public', 'uri'),
+  localChartRecordUrl: string('Optional device-local URL for copying the stored chart record.', 'public', 'uri'),
+  externalLinks: array('Related links, including available music and lesson videos.', 'public', object('External link.', 'public', {
+    label: string('Link label.'),
+    url: string('Link URL.', 'public', 'uri'),
+  }, ['label', 'url'])),
   musicalWork: object('Work the chart belongs to.', 'public', {
     title: string('Work title.'),
     artistSlug: string('Artist slug.'),
     artistName: string('Artist display name.'),
+    artistId: integer('Source artist identifier.'),
+    artistSourceUrl: string('Original artist page URL.', 'public', 'uri'),
     artistImage: string('Portrait URL for the artist.', 'public', 'uri'),
     albumTitle: string('Album that first released this song.'),
     firstReleasedYear: integer('Year the album was first released.'),
@@ -206,7 +217,7 @@ const trafficEntrySchema = object('One HTTP exchange observed by the server.', '
 export const manifest = defineAddonManifest({
   entrypoint: './bundle.js',
   id: 'chord-catalog',
-  version: '1.6.0',
+  version: '1.7.0',
   name: 'Chord Chart Catalogue',
   description: 'Lists, searches and imports chord charts, including locally decrypted private archives.',
   author: 'AC Team',

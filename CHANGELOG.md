@@ -4,6 +4,23 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.27.0] - 2026-11-28
+
+### Added
+
+- Show album details in the catalogue and filter an artist's songs by album across all pages.
+- Preserve source and artist metadata on import, offer a copy of the stored chart record, and show available music and lesson videos in the reader.
+- Add contextual keyboard shortcut help and refine the catalogue, reader, favorites, and add-on settings layouts.
+
+### Fixed
+
+- Preserve at least two spaces between adjacent chord symbols in the current key, including slash chords, while keeping lyric alignment where possible.
+- Update loose imports that match an existing source URL and keep their existing content links valid.
+
+### Changed
+
+- Publish Chord Chart Catalogue 1.7.0 and Chord Chart Viewer 1.4.1 in fixed add-on release 1.23.0, and expose the viewer and updated debugger on PeekMosaic.
+
 ## [1.26.0] - 2026-11-28
 
 ### Added

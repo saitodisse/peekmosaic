@@ -121,8 +121,10 @@ describe('ChartContentViewProvider', () => {
       settings: async () => DEFAULT_SETTINGS,
       withDraft: async (chart) => ({ ...chart, text: '[Verse]\nA E\nEdited lyrics' }),
     });
-    expect((await drafted.render({ url }))?.html).toContain('ited lyrics');
-    expect((await drafted.render({ url }))?.html).not.toContain('Hello');
+    const draftView = await drafted.render({ url });
+    const lyrics = draftView?.html.replace(/<span style="font-weight:bold[^"]*">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '');
+    expect(lyrics).toContain('Edited lyrics');
+    expect(lyrics).not.toContain('Hello');
     expect((await provider.render({ url }))?.html).toContain('Hello');
   });
 

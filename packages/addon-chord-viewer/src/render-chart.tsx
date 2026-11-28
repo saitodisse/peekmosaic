@@ -8,6 +8,7 @@ import { PreparedTab } from './tab-renderer/react/Tab';
 import { parseTab, prepareSongFromParsedTab, summarizeParsedTab, transposeChordSymbol, transposeParsedTab } from './tab-renderer/core';
 import type { ParsedTab } from './tab-renderer/core/types';
 import { inferKey } from './chart-transform';
+import { formatChartSpacing } from './format-chart-spacing';
 import { normalizeSettings, type ViewerSettings } from './settings';
 
 export interface RenderRequest {
@@ -52,22 +53,6 @@ export interface RenderedChart {
   clipboard?: ChartClipboard;
 }
 
-function chordTextInCurrentKey(tab: ParsedTab): string {
-  return tab.sections.map((section) => section.lines.map((line) => {
-    if (line.kind !== 'chords') return line.text;
-
-    let text = '';
-    for (const token of line.tokens) {
-      if (token.kind === 'SpaceToken' && text.length !== token.startColumn) {
-        text += ' '.repeat(Math.max(1, token.endColumn - text.length));
-      } else {
-        text += token.text;
-      }
-    }
-    return text;
-  }).join('\n')).join('\n\n');
-}
-
 function chartColor(value: string, light: string, dark: string): string {
   return value === 'system' ? `light-dark(${light}, ${dark})` : value;
 }
@@ -83,9 +68,21 @@ export function renderChart(request: RenderRequest): RenderedChart {
   const shapeKey = declaredKey ? transposeChordSymbol(declaredKey, settings.transposeNumber) : undefined;
 
   const transposed = transposeParsedTab(parsed, settings.transposeNumber);
-  const prepared = prepareSongFromParsedTab(transposed, { viewMode: settings.viewMode });
+  const formatted = formatChartSpacing(transposed);
+  const chordsOnly = settings.displayMode === 'chords';
+  // Pass only chord rows in this mode so the renderer keeps their whitespace.
+  const displayTab = chordsOnly ? {
+    ...formatted,
+    sections: formatted.sections.map((section) => ({
+      ...section,
+      lines: section.lines.filter((line) => line.kind !== 'lyrics'),
+    })),
+  } : settings.displayMode === 'lyrics' ? parsed : formatted;
+  const prepared = prepareSongFromParsedTab(displayTab, { viewMode: settings.viewMode });
+  const displayMode = chordsOnly ? 'both' : settings.displayMode;
   const style = {
     ...settings,
+    displayMode,
     chordColor: chartColor(settings.chordColor, '#1e615a', '#e9c46a'),
     lyricColor: chartColor(settings.lyricColor, '#264653', '#fff9ed'),
     sectionTitleColor: chartColor(settings.sectionTitleColor, '#843922', '#f4a261'),
@@ -95,7 +92,8 @@ export function renderChart(request: RenderRequest): RenderedChart {
   const playedChords = summary.chordsFound.map((symbol) => transposeChordSymbol(symbol, settings.transposeNumber));
   const source = request?.clipboardSource;
   const clipboard: ChartClipboard | undefined = source === undefined ? undefined : {
-    currentText: () => chordTextInCurrentKey(transposed),
+    currentText: () => formatted.sections.map((section) =>
+      section.lines.map((line) => line.text).join('\n')).join('\n\n'),
     diagnostics: () => ({
       source,
       settings,

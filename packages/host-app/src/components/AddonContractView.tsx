@@ -33,7 +33,7 @@ export function AddonContractView({ manifest, manifestUrl, stateDestination }: A
   const outgoing = contract.http.filter((request) => request.direction === 'outgoing');
 
   return (
-    <div className="host-addon-contract" style={{ display: 'grid', gap: 20, marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--pm-border)' }}>
+    <div className="host-addon-contract">
       <p style={{ margin: 0, color: 'var(--pm-muted)', fontSize: 'max(14px, 1.21875rem)', lineHeight: 1.5 }}>
         Contract <code style={{ color: 'var(--pm-accent)' }}>contract v{contract.version}</code>. The host checks mediated services, fields, and actions before enabling the add-on.
       </p>

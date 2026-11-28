@@ -16,13 +16,15 @@ import { SearchResultPage } from './components/SearchResultPage';
 import { CONTENT_VIEW_SERVICE, type ContentViewProvider } from './content-view';
 import { CONTENT_EDITOR_SERVICE, type ContentEditorProvider } from './content-editor';
 import { SearchResultsTable } from './components/SearchResultsTable';
+import { KeyboardShortcuts } from './components/KeyboardShortcuts';
+import { catalogueAlbumOptions, filterCatalogueAlbum } from './catalogue-albums';
 import { FavoritesPage } from './components/FavoritesPage';
 import { FAVORITE_CHARTS_SERVICE, listFavoriteChartUrls } from './favorites-store';
 import { ArtistRecommendations } from './components/ArtistRecommendations';
 import { ARTIST_RECOMMENDATIONS_SERVICE, artistRankings, type ArtistRanking, type ArtistRecommendationsProvider } from './artist-recommendations';
 import { browsePage, clampSearchLimit, createFetchSearchClient, hasNextSearchPage, SEARCH_ORDER_SERVICE, searchPage } from './search';
 import type { SearchCollection, SearchLanguages, SearchLimitValue, SearchOrderProvider, SearchPageState, SearchPagination, SearchProviderError, SearchResultRow } from './search';
-import { isFavoriteResultRoute, isResultRoute, manifestUrlFromRoute, navigate, ROUTES, addonRoute, resultUrlFromRoute, useRoute } from './router';
+import { isFavoriteResultRoute, isResultRoute, manifestUrlFromRoute, navigate, ROUTES, addonRoute, resultRoute, resultUrlFromRoute, useRoute } from './router';
 import { INSTALLATIONS_STORAGE_KEY, resetFactoryStorage } from './factory-reset';
 import { headersToObject, logBrowserHttpExchange } from './http-observability';
 import { isNewerAddonVersion, peekMosaicManifestUrl } from './local-manifest-suggestions';
@@ -35,6 +37,7 @@ const DEFAULT_SEARCH_PAGE_SIZE = 25;
 const SEARCH_URL_PARAMS = {
   q: parseAsString.withDefault(''),
   artist: parseAsString.withDefault(''),
+  album: parseAsString.withDefault(''),
   ranking: parseAsStringLiteral(artistRankings),
   page: parseAsInteger.withDefault(1),
   size: parseAsNumberLiteral(SEARCH_PAGE_SIZES),
@@ -171,13 +174,15 @@ export function App({ importAddonModule }: AppProps = {}) {
   const [pendingContractUrls, setPendingContractUrls] = useState<string[]>([]);
   const [searchLimits, setSearchLimits] = useState<Record<string, SearchLimitValue>>({});
   const [searchLanguages, setSearchLanguages] = useState<SearchLanguages>({});
-  const [{ q: searchUrlQuery, artist: searchUrlArtist, ranking: searchUrlRanking, page: searchUrlPage, size: searchUrlSize, edit }, setSearchUrl] =
+  const [{ q: searchUrlQuery, artist: searchUrlArtist, album: searchUrlAlbum, ranking: searchUrlRanking, page: searchUrlPage, size: searchUrlSize, edit }, setSearchUrl] =
     useQueryStates(SEARCH_URL_PARAMS, { history: 'push' });
   const [savedSearchPageSize, setSavedSearchPageSize] = useState(readSearchPageSize);
   const artistRanking = searchUrlArtist.trim() ? searchUrlRanking : null;
+  const albumFilter = searchUrlArtist.trim() ? searchUrlAlbum : '';
   const currentSearchPage = Number.isSafeInteger(searchUrlPage) && searchUrlPage > 0 ? searchUrlPage : 1;
   const currentSearchPageSize = searchUrlSize ?? savedSearchPageSize;
   const [searchInput, setSearchInput] = useState(searchUrlQuery);
+  const shortcutsDialogRef = useRef<HTMLDialogElement>(null);
   /**
    * The query the address bar carried when the page opened.
    *
@@ -202,6 +207,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const loadedRef = useRef(false);
   const factoryResetRef = useRef(false);
   const searchRequestRef = useRef(0);
+  const pendingArticlePageRef = useRef<URL | null>(null);
   const loadedListKeyRef = useRef<string | null>(null);
   const [resultToFocus, setResultToFocus] = useState<string | null>(null);
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);
@@ -212,10 +218,16 @@ export function App({ importAddonModule }: AppProps = {}) {
   const addonLifecycleRef = useRef(0);
   const resourceAddonsRef = useRef(addons);
   resourceAddonsRef.current = addons;
-  const fetchResource = useMemo(() => createResourceFetch(registry, fetch, () => resourceAddonsRef.current.flatMap((addon) =>
-    addon.status === 'ready' && addon.manifest.entrypoint
-      ? [{ manifestUrl: addon.manifestUrl, entrypoint: addon.manifest.entrypoint }]
-      : [])), [registry]);
+  const { fetchResource, fetchLocalResource } = useMemo(() => {
+    const locations = () => resourceAddonsRef.current.flatMap((addon) =>
+      addon.status === 'ready' && addon.manifest.entrypoint
+        ? [{ manifestUrl: addon.manifestUrl, entrypoint: addon.manifest.entrypoint }]
+        : []);
+    return {
+      fetchResource: createResourceFetch(registry, fetch, locations),
+      fetchLocalResource: createResourceFetch(registry, async () => new Response(null, { status: 404 }), locations),
+    };
+  }, [registry]);
   const httpTextClient = useMemo(() => createFetchSearchClient(fetchResource), [fetchResource]);
   useEffect(() => {
     if (factoryResetRef.current && addons.length === 0) return;
@@ -488,7 +500,7 @@ export function App({ importAddonModule }: AppProps = {}) {
 
   const clearSearch = useCallback(() => {
     clearSearchView();
-    void setSearchUrl({ q: null, artist: null, ranking: null, page: null });
+    void setSearchUrl({ q: null, artist: null, album: null, ranking: null, page: null });
     setSearchRefreshKey((key) => key + 1);
   }, [clearSearchView, setSearchUrl]);
 
@@ -632,7 +644,11 @@ export function App({ importAddonModule }: AppProps = {}) {
         setSearchErrors(collection.errors);
         setSearchProviderCount(collection.providerCount);
         setSearchPagination(collection.pagination);
-        if (page !== currentSearchPage) void setSearchUrl({ page });
+        const matchingPage = albumFilter
+          ? Math.min(page, Math.max(1, Math.ceil(filterCatalogueAlbum(collection.results, albumFilter).length / currentSearchPageSize)))
+          : page;
+        if (matchingPage !== currentSearchPage) void setSearchUrl({ page: matchingPage });
+        if (artistFilter) return;
         // Keep cursor requests ordered and yield before preparing the next pages.
         window.setTimeout(() => {
           void (async () => {
@@ -654,24 +670,30 @@ export function App({ importAddonModule }: AppProps = {}) {
       .finally(() => {
         if (requestId === searchRequestRef.current) setSearching(false);
       });
-  }, [artistRanking, currentSearchPage, currentSearchPageSize, installationsReady, loadDisplayPage, searchRefreshKey, searchStateReady, searchUrlArtist, searchUrlQuery, setSearchUrl]);
+  }, [albumFilter, artistRanking, currentSearchPage, currentSearchPageSize, installationsReady, loadDisplayPage, searchRefreshKey, searchStateReady, searchUrlArtist, searchUrlQuery, setSearchUrl]);
 
-  const visibleSearchResults = searchResults.slice(
+  const albums = useMemo(() => searchUrlArtist.trim() ? catalogueAlbumOptions(searchResults) : [], [searchResults, searchUrlArtist]);
+  const matchingSearchResults = useMemo(() => filterCatalogueAlbum(searchResults, albumFilter), [searchResults, albumFilter]);
+  const visibleSearchResults = matchingSearchResults.slice(
     (currentSearchPage - 1) * currentSearchPageSize,
     currentSearchPage * currentSearchPageSize,
   );
-  const hasMoreSearchResults = currentSearchPage < Math.ceil(searchResults.length / currentSearchPageSize)
-    || hasNextSearchPage(searchPagination);
+  const moreProviderPages = !albumFilter && hasNextSearchPage(searchPagination);
+  const searchPageCount = Math.max(1, Math.ceil(matchingSearchResults.length / currentSearchPageSize));
+  const hasMoreSearchResults = currentSearchPage < searchPageCount || moreProviderPages;
 
   const changeSearchPage = useCallback((page: number) => {
     if (searching || page < 1) return;
-    const loadedPageCount = Math.max(1, Math.ceil(searchResults.length / currentSearchPageSize));
-    const destination = hasNextSearchPage(searchPagination) ? page : Math.min(page, loadedPageCount);
+    const destination = moreProviderPages ? page : Math.min(page, searchPageCount);
     void setSearchUrl({ page: destination });
-  }, [currentSearchPageSize, searchPagination, searchResults.length, searching, setSearchUrl]);
+  }, [moreProviderPages, searchPageCount, searching, setSearchUrl]);
 
   const goToLastSearchPage = useCallback(async () => {
     if (searching) return;
+    if (albumFilter) {
+      await setSearchUrl({ page: searchPageCount });
+      return;
+    }
     const requestId = ++searchRequestRef.current;
     setSearching(true);
     try {
@@ -682,7 +704,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     } finally {
       if (requestId === searchRequestRef.current) setSearching(false);
     }
-  }, [searching, loadDisplayPage, searchQuery, currentSearchPageSize, searchUrlArtist, setSearchUrl]);
+  }, [albumFilter, searchPageCount, searching, loadDisplayPage, searchQuery, currentSearchPageSize, searchUrlArtist, setSearchUrl]);
 
   const changeSearchPageSize = useCallback((pageSize: number) => {
     const size = SEARCH_PAGE_SIZES.find((option) => option === pageSize);
@@ -710,7 +732,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     setSearchErrors([]);
     setSearchPagination({});
     // Changing the hash can reset the queued query update.
-    void setSearchUrl({ q: artistFilter ? null : query, artist: artistFilter || null, ranking: null, page: 1 })
+    void setSearchUrl({ q: artistFilter ? null : query, artist: artistFilter || null, album: null, ranking: null, page: 1 })
       .then(() => navigate(ROUTES.home));
   }, [clearSearch, setSearchUrl]);
 
@@ -932,13 +954,70 @@ export function App({ importAddonModule }: AppProps = {}) {
     ? registry.get<ArtistRecommendationsProvider>(ARTIST_RECOMMENDATIONS_SERVICE)
     : undefined;
   const showingArtistRanking = route === ROUTES.home && artistRanking !== null;
+  const showingArtistPage = Boolean(artistPageName) && !showingArtistRanking;
+  const artistPortrait = useMemo(() => {
+    if (!showingArtistPage) return;
+    let fallback: string | undefined;
+    for (const result of searchResults) {
+      if (!matchesArtist(result, artistPageName)) continue;
+      const image = result.displayFields?.find((field) => field.id === 'artist')?.image;
+      if (image) return image;
+      fallback ??= result.image;
+    }
+    return fallback;
+  }, [artistPageName, searchResults, showingArtistPage]);
   const searchResultContentUrl = resultUrlFromRoute(route);
   const selectedSearchResult = searchResultContentUrl
     ? searchResults.find((result) => result.url === searchResultContentUrl) ?? null
     : null;
   const selectedSearchResultIndex = searchResultContentUrl
-    ? searchResults.findIndex((result) => result.url === searchResultContentUrl)
+    ? matchingSearchResults.findIndex((result) => result.url === searchResultContentUrl)
     : -1;
+
+  const moveBetweenResults = (direction: -1 | 1): boolean => {
+    if (fromFavorites || artistRanking || searching || !searchStateReady || selectedSearchResultIndex < 0) return false;
+    const origin = new URL(window.location.href);
+    if (origin.hash !== `#${route}`) return false;
+    if (pendingArticlePageRef.current?.href === origin.href) return true;
+
+    const index = selectedSearchResultIndex + direction;
+    if (index < 0) return false;
+    const page = Math.floor(index / currentSearchPageSize) + 1;
+    const openResult = (result: SearchResultRow) => {
+      if (page === currentSearchPage) {
+        navigate(resultRoute(result.url));
+        return;
+      }
+      const destination = new URL(origin);
+      if (page === 1) destination.searchParams.delete('page');
+      else destination.searchParams.set('page', String(page));
+      destination.hash = resultRoute(result.url);
+      // Keep the article and its catalogue page in the same history entry.
+      window.history.pushState(null, '', destination);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    };
+    const result = matchingSearchResults[index];
+    if (result) {
+      openResult(result);
+      return true;
+    }
+    if (!moreProviderPages) return false;
+
+    pendingArticlePageRef.current = origin;
+    const requestId = searchRequestRef.current;
+    const artist = searchUrlArtist.trim();
+    void loadDisplayPage(searchUrlQuery.trim() || artist, page, currentSearchPageSize, artist)
+      .then(({ collection }) => {
+        if (window.location.href !== origin.href || requestId !== searchRequestRef.current) return;
+        const nextResult = collection.results[index];
+        if (nextResult) openResult(nextResult);
+      })
+      .catch(() => { /* Keep the current article open so the shortcut can be retried. */ })
+      .finally(() => {
+        if (pendingArticlePageRef.current === origin) pendingArticlePageRef.current = null;
+      });
+    return true;
+  };
 
   useEffect(() => {
     if (!loading && selectedManifestUrl && !selectedAddon) {
@@ -953,6 +1032,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   return (
     <div className="host-app-shell">
       <EntranceAnimation />
+      <KeyboardShortcuts dialogRef={shortcutsDialogRef} />
       <Header
         addons={addons.filter((addon) => !disabledAddonUrls.includes(addon.manifestUrl))}
         searchValue={searchInput}
@@ -972,13 +1052,26 @@ export function App({ importAddonModule }: AppProps = {}) {
 
       <main
         className={route === ROUTES.home
-          ? `host-home-main${artistRecommendations ? ' host-artist-layout' : ''}`
-          : isSearchResultRoute ? 'host-search-result-page-main' : isAddonRoute ? 'host-addon-route-main' : 'host-interior-main'}
+          ? `host-home-main${showingArtistPage ? ' host-artist-page' : ''}${artistRecommendations ? ' host-artist-layout' : ''}`
+          : showingFavorites ? 'host-home-main' : isSearchResultRoute ? 'host-search-result-page-main' : isAddonRoute ? 'host-addon-route-main' : 'host-interior-main'}
       >
+        {showingArtistPage && (
+          <header className="host-artist-hero">
+            <div className="host-artist-portrait" aria-hidden="true">
+              <span>{artistPageName.slice(0, 1).toLocaleUpperCase('pt-BR')}</span>
+              {artistPortrait && <img key={artistPortrait} src={artistPortrait} alt="" width={360} height={360}
+                referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} />}
+            </div>
+            <h1>{artistPageName}</h1>
+          </header>
+        )}
         {route === ROUTES.home && !showingArtistRanking && (
           <SearchResultsTable
             query={searchQuery}
             artistFilter={searchUrlArtist}
+            albumFilter={albumFilter}
+            albums={albums}
+            onAlbumChange={(album) => { void setSearchUrl({ album: album || null, page: 1 }); }}
             browsing={browsing}
             results={visibleSearchResults}
             errors={searchErrors}
@@ -994,6 +1087,7 @@ export function App({ importAddonModule }: AppProps = {}) {
             canGoPrevious={currentSearchPage > 1}
             canGoNext={hasMoreSearchResults}
             onClearSearch={clearSearch}
+            onShowShortcuts={() => shortcutsDialogRef.current?.showModal()}
             onArtistSearch={(artist) => runSearch(artist, artist)}
             focusResultUrl={route === ROUTES.home ? resultToFocus : null}
             onResultFocused={clearResultToFocus}
@@ -1037,19 +1131,20 @@ export function App({ importAddonModule }: AppProps = {}) {
             />
           </section>
         ) : showingFavorites ? (
-          <FavoritesPage viewProvider={contentViewProvider} onArtistSearch={(artist) => runSearch(artist, artist)} />
+          <FavoritesPage viewProvider={contentViewProvider} results={searchResults} fetchResource={fetchResource}
+            ready={installationsReady} onArtistSearch={(artist) => runSearch(artist, artist)} />
         ) : isSearchResultRoute ? (
           <SearchResultPage
             key={searchResultContentUrl ?? 'invalid-result'}
             fetchResource={fetchResource}
+            fetchLocalResource={fetchLocalResource}
             contentUrl={searchResultContentUrl}
             result={selectedSearchResult}
             ready={installationsReady && searchStateReady}
             onBackToResults={returnToResults}
             fromFavorites={fromFavorites}
             onArtistSearch={(artist) => runSearch(artist, artist)}
-            previousResultUrl={!fromFavorites && selectedSearchResultIndex > 0 ? searchResults[selectedSearchResultIndex - 1]?.url : null}
-            nextResultUrl={!fromFavorites && selectedSearchResultIndex >= 0 ? searchResults[selectedSearchResultIndex + 1]?.url ?? null : null}
+            onMoveBetweenResults={moveBetweenResults}
             viewProvider={contentViewProvider}
             viewAddon={contentViewAddon}
             editorProvider={contentEditorProvider}

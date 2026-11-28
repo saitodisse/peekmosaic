@@ -47,11 +47,19 @@ The host stays generic: it queries `search`, renders the viewer's response, and
 asks an optional `host.content-editor` service whether the opened result has an
 editor. No host code knows what a chord is.
 
-The catalogue rows supply three display fields: **Artist**, **Song**, and
-**Album · First released**. The artist field carries its own portrait image;
-the song title remains the link to the chart. The host uses these provider
-labels and values generically, and retains its standard columns for rows whose
-provider does not supply a matching field set.
+The catalogue rows supply **Artist**, **Song**, **Versions**, and
+**Album · First released**. The artist field carries its portrait and the
+song title links to the chart. When available, the host shows the album under
+the song title in both layouts. The artist page offers an album filter over all
+of that artist's matching songs before pagination.
+
+Imported records can supply an album title and optionally a release year.
+Scraper snapshots can also provide a recognized album cover without a
+title. The catalogue sends that cover in the album field, using the same URL
+for different resolutions of the image. The host groups those songs by cover
+and uses an example song to label each untitled group. An artist portrait does
+not identify an album. Covers retained by earlier imports already work with
+this filter.
 
 ## How
 
@@ -437,7 +445,9 @@ different source URLs are imported separately.
 
 The search lists the song under its principal version. The song page links to
 the other versions, including those already in the library. Importing a loose
-version again updates that version and preserves the others. The
+version again updates the existing loose records that share its exact source URL,
+including records saved under an earlier local identifier. Their content URLs
+remain usable and the other versions are preserved. The
 catalogue prefers directly imported copies over matching archive copies, which
 remain available through their existing links.
 
@@ -488,13 +498,16 @@ Each chart needs a `.txt` and matching `.source.json`; the metadata must include
 including spaces and line endings, is preserved. The converter keeps the chart
 text and only fields used by the app: title, artist, source URL, key, capo,
 instrument, tuning, version, composers, genre, selected view and list counts,
-collection dates, and the source page's canonical and image URLs. It does not
+collection dates, the artist's source ID and profile URL, and the source page's
+canonical URL, image URL, language, title, extraction selector and structured
+version flag. These fields are saved with each chart in IndexedDB. It does not
 save the complete `.source.json`, chord definitions or other
 unused fields in IndexedDB. Imported charts do not receive demo chord shapes.
 `source.url` is the original song URL, and `source.catalogueUrl` is the archive
-used to import it. When present in the export, `source.canonicalUrl` and
-`source.imageUrl` carry the URLs declared by the source page. Reimport the
-original archive to recover these URLs if an earlier import discarded them.
+used to import it. The other source page fields are also returned under
+`source`; the artist ID and profile URL are returned as
+`musicalWork.artistId` and `musicalWork.artistSourceUrl`. Reimport the
+original files or archive to recover metadata discarded by earlier imports.
 Archive imports use the same IndexedDB library and offline search/reading as
 Source Catalog imports.
 
@@ -502,6 +515,11 @@ The structured response also exposes the artist's genre as `musicalWork.genre`
 and the source's view and list counts as `playableVersion.statistics`, when
 available. These values describe the collection date. The popular catalogue uses
 the imported all-time view count.
+
+When scraper metadata includes a valid YouTube ID or watch link for the song
+or lesson, the catalogue saves the ID and canonical watch URL for that chart
+version and publishes the link in `externalLinks`. The host loads the embedded
+player only when requested. Previously stored IDs still work.
 
 In the catalogue's **Settings**, **Copy artists (A–Z)** and **Copy artists by
 total views** copy the entire local catalogue as tab-separated text. Each row
@@ -788,6 +806,16 @@ quando a pessoa escolhe salvá-lo.
 Na tela da cifra, `Ctrl+←` abre a versão anterior e `Ctrl+→` abre a próxima
 versão da mesma música. O atalho percorre as versões na ordem mostrada no
 cabeçalho e dá a volta nas duas extremidades.
+
+A cifra é ajustada como texto antes de entrar no renderizador. Esse mesmo
+texto é usado na cópia no tom atual. A preparação reserva pelo menos dois
+espaços entre acordes vizinhos e usa a largura do símbolo inteiro no tom atual.
+Em `A/D` → `Bb/Eb`, a fundamental e o baixo crescem um caractere cada. O
+visualizador preserva as colunas originais quando há folga e mantém até cinco
+espaços da separação original quando precisa deslocar um acorde. Para manter
+o acorde sobre a mesma sílaba, ele amplia um espaço existente na letra
+sempre que possível. Se o trecho entre os acordes estiver dentro de uma
+palavra, o visualizador preserva a palavra e abre espaço na linha de acordes.
 
 No menu **More** da cifra, **Copiar cifra no tom atual** copia letra e acordes
 em texto simples com a transposição aplicada. **Copiar diagnóstico (JSON)** copia

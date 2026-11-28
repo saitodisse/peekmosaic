@@ -1,10 +1,10 @@
-import { chartVersionRecord, preferVersion, principalCharts } from './chart-versions.js';
+import { chartVersionIdentity, chartVersionRecord, preferVersion, principalCharts } from './chart-versions.js';
 import { manifest } from './manifest.js';
 import { ARTIST_EXPORT_ACTIONS, artistExport, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
 import { ARTIST_RELATIONS_FILE, MAX_ARTIST_RELATIONS_BYTES, parseArtistRelations } from './artist-relations.js';
 import { CATALOGS } from './data/catalogs.js';
 import { listCatalog, maximumChartViews, searchMetadataIndex, paginate } from './catalog.js';
-import { contentPath, toMeta, toContentJson, toTextOption } from './payloads-core.js';
+import { artistPortraitUrl, contentPath, toMeta, toContentJson, toTextOption } from './payloads-core.js';
 import { createLibraryStore } from './library-store.js';
 import { MAX_ARCHIVE_BYTES } from './zip-source.js';
 import { sha256, sourceLines, updateSources, importArchive, importScraperFiles } from './source-import.js';
@@ -60,7 +60,16 @@ function loadCharts() {
 
 async function prepareSearchIndex() {
   return searchIndex ??= library.searchEntries()
-    .then((entries) => ({ entries: principalCharts(entries, (entry) => entry.version), catalogueMaxViews: maximumChartViews(entries) }))
+    .then((entries) => {
+      const artistPortraits = new Map();
+      for (const { chart } of entries) {
+        const slug = chart.artist?.slug;
+        if (!slug || artistPortraits.has(slug)) continue;
+        const portrait = artistPortraitUrl(chart, baseUrl);
+        if (portrait) artistPortraits.set(slug, portrait);
+      }
+      return { entries: principalCharts(entries, (entry) => entry.version), catalogueMaxViews: maximumChartViews(entries), artistPortraits };
+    })
     .catch((error) => { searchIndex = undefined; throw error; });
 }
 
@@ -121,10 +130,17 @@ export async function setup(host) {
 
 async function contentPayload(chart) {
   const views = chart.statistics?.allTimeViews;
-  const catalogueMaxViews = Number.isSafeInteger(views) && views >= 0
-    ? await prepareSearchIndex().then((index) => index.catalogueMaxViews, () => undefined)
-    : undefined;
-  const payload = toContentJson(chart, { baseUrl, checksum: chart.checksum, catalogueMaxViews });
+  const artistSlug = chart.artist?.slug;
+  const hasViews = Number.isSafeInteger(views) && views >= 0;
+  const needsPortrait = artistSlug && !artistPortraitUrl(chart, baseUrl);
+  const index = hasViews || needsPortrait ? await prepareSearchIndex().catch(() => undefined) : undefined;
+  const payload = toContentJson(chart, {
+    baseUrl,
+    checksum: chart.checksum,
+    catalogueMaxViews: hasViews ? index?.catalogueMaxViews : undefined,
+    artistImage: needsPortrait ? index?.artistPortraits.get(artistSlug) : undefined,
+  });
+  payload.localChartRecordUrl = new URL(contentPath(chart, 'indexeddb.json'), baseUrl).href;
   const current = chartVersionRecord(chart, chart.sourceRoot);
   if (current) {
     const alternatives = new Map();
@@ -143,7 +159,6 @@ async function contentPayload(chart) {
       }));
     }
   }
-  const artistSlug = chart.artist?.slug;
   if (chart.sourceId === 'artist-portal-scraper' && artistSlug && await library.hasArtistRelations(artistSlug)) {
     payload.artistRelationsUrl = new URL(`artist-relations/${encodeURIComponent(artistSlug)}.json`, baseUrl).href;
   }
@@ -158,6 +173,26 @@ async function contentPayload(chart) {
   return payload;
 }
 
+async function findChart(id) {
+  const [exact] = await library.getChartsByIds([id]);
+  if (exact) return exact;
+
+  // Saved links can point at a source root that changed when the chart was reimported.
+  const match = /^source:[^:]+:scraper:([^:]+)$/.exec(id);
+  if (!match) return undefined;
+  let sourceUrl;
+  try { sourceUrl = decodeURIComponent(match[1]); }
+  catch { return undefined; }
+  const identity = chartVersionIdentity({ sourceId: 'artist-portal-scraper', sourceUrl });
+  if (!identity) return undefined;
+
+  let best;
+  for (const candidate of await library.getChartVersions(identity.work)) {
+    if (candidate.version === identity.version && (!best || preferVersion(candidate, best))) best = candidate;
+  }
+  return best ? (await library.getChartsByIds([best.id]))[0] : undefined;
+}
+
 /** Serves the same resource routes from the device, without consulting HTTP. */
 export async function request({ url }) {
   const parsed = new URL(url);
@@ -167,10 +202,13 @@ export async function request({ url }) {
   const artistMatch = /^artist-relations\/([a-z0-9-]{1,160})\.json$/u.exec(path);
   if (artistMatch) {
     const record = await library.getArtistRelations(artistMatch[1]);
-    return { status: record ? 200 : 404, contentType: 'application/json',
-      body: JSON.stringify(record ?? { error: 'Artist relationships not found' }) };
+    if (!record) return { status: 404, contentType: 'application/json',
+      body: JSON.stringify({ error: 'Artist relationships not found' }) };
+    const index = await prepareSearchIndex().catch(() => undefined);
+    const related = record.related.map((artist) => ({ ...artist, image: index?.artistPortraits.get(artist.slug) }));
+    return { status: 200, contentType: 'application/json', body: JSON.stringify({ ...record, related }) };
   }
-  const match = /^(text)\/chart\/([^/]+)\/content\.(json|txt)$/.exec(path) ?? /^(catalog|search|text)\/chart\/([^/]+)\.json$/.exec(path);
+  const match = /^(text)\/chart\/([^/]+)\/content\.(json|txt|indexeddb\.json)$/.exec(path) ?? /^(catalog|search|text)\/chart\/([^/]+)\.json$/.exec(path);
   if (!match) return undefined;
   const [, resource, encodedId, extension] = match;
   const id = decodeURIComponent(encodedId);
@@ -197,9 +235,10 @@ export async function request({ url }) {
       body = JSON.stringify({ metas: items.map((chart) => toMeta(chart, baseUrl)), pagination });
     }
   } else {
-    const chart = (await library.getChartsByIds([id]))[0];
+    const chart = await findChart(id);
     if (!chart) return { status: 404, contentType, body: JSON.stringify({ error: 'Chart not found' }) };
     if (extension === 'txt') { body = chart.text; contentType = 'text/plain'; }
+    else if (extension === 'indexeddb.json') body = JSON.stringify(chart, null, 2);
     else body = JSON.stringify(extension === 'json' ? await contentPayload(chart) : { texts: [toTextOption(chart, baseUrl)] });
   }
   return { status: 200, contentType, body };

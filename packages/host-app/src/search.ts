@@ -170,6 +170,7 @@ export interface SearchResultStructuredPayload {
     encoding?: string;
   };
   source?: {
+    imageUrl?: string;
     name?: string;
     provider?: string;
     origin?: string;
@@ -195,6 +196,16 @@ export interface SearchResultDetails {
 }
 
 type StructuredContentFetcher = (url: string) => Promise<Pick<Response, 'ok' | 'status' | 'text'> & { headers?: Headers }>;
+
+export function httpUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Computes the parallel metadata route for a content.txt URL. */
 export function contentJsonUrlFromContentUrl(url: string): string {

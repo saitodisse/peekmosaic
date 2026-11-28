@@ -1,5 +1,5 @@
 import { findChart, listCatalog, maximumChartViews, paginate, searchCharts } from './catalog.js';
-import { CHART_TYPE, contentPath, toContentJson, toMeta, toTextOption } from './payloads.js';
+import { CHART_TYPE, artistPortraitUrl, contentPath, toContentJson, toMeta, toTextOption } from './payloads.js';
 
 /** Default dependencies; tests replace them without touching the network. */
 const DEFAULT_DEPENDENCIES = {
@@ -62,9 +62,19 @@ export async function contentJson(type, id, options, dependencies) {
   const { charts, baseUrl, now, requestId } = withDefaults(dependencies);
   if (type !== CHART_TYPE) throw chartNotFound(id);
   const chart = assertChart(charts, id);
+  const artistSlug = chart.artist?.slug;
+  let artistImage;
+  if (artistSlug && !artistPortraitUrl(chart, baseUrl)) {
+    for (const candidate of charts) {
+      if (candidate.artist?.slug !== artistSlug) continue;
+      artistImage = artistPortraitUrl(candidate, baseUrl);
+      if (artistImage) break;
+    }
+  }
   return {
     body: toContentJson(chart, {
       baseUrl,
+      artistImage,
       requestId: requestId(),
       durationMs: 0,
       generatedAt: now().toISOString(),

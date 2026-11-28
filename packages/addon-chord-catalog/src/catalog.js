@@ -107,6 +107,7 @@ export function searchCharts(charts, query) {
 
 /** Builds the small in-memory search cache used by the browser catalogue. */
 export function createMetadataSearchEntry(chart) {
+  const artist = chart.artist;
   const genre = typeof chart.genre === 'string'
     ? chart.genre
     : chart.genre?.name ?? chart.tags?.join(' ') ?? '';
@@ -119,8 +120,10 @@ export function createMetadataSearchEntry(chart) {
     genre,
     statistics: chart.statistics,
     chart: {
-      id: chart.id, title: chart.title, artist: chart.artist, album: chart.album,
+      id: chart.id, title: chart.title, album: chart.album,
+      artist: artist ? { name: artist.name, slug: artist.slug, image: artist.image } : undefined,
       key: chart.key, capo: chart.capo, tempo: chart.tempo,
+      ...(chart.imageUrl ? { imageUrl: chart.imageUrl, sourceId: chart.sourceId } : {}),
     },
   };
 }
