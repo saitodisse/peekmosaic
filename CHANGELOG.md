@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.27.1] - 2026-11-29
+
+### Fixed
+
+- In Settings, highlight only the newest PeekMosaic release when multiple releases publish the same add-on version. Earlier manifests remain available under More versions.
+
 ## [1.27.0] - 2026-11-28
 
 ### Added

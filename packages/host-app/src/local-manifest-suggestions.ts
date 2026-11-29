@@ -124,18 +124,32 @@ export function prioritizePublishedAddonSuggestions(
 }
 
 export function olderManifestUrls(suggestions: LocalManifestSuggestion[]): Set<string> {
-  const latest = new Map<string, [number, number, number]>();
-  for (const suggestion of suggestions) {
+  const latest = new Map<string, { version: [number, number, number]; publicationIndex: number }>();
+  const candidates = suggestions.flatMap((suggestion) => {
     const version = suggestion.version && parseSemVer(suggestion.version);
-    if (!suggestion.id || !version) continue;
-    const current = latest.get(suggestion.id);
-    if (!current || compareVersions(version, current) > 0) latest.set(suggestion.id, version);
+    if (!suggestion.id || !version) return [];
+    return [{
+      id: suggestion.id,
+      manifestUrl: suggestion.manifestUrl,
+      version,
+      publicationIndex: PUBLISHED_MANIFEST_URLS.indexOf(peekMosaicManifestUrl(suggestion.manifestUrl)),
+    }];
+  });
+  for (const candidate of candidates) {
+    const current = latest.get(candidate.id);
+    const comparison = current ? compareVersions(candidate.version, current.version) : 1;
+    if (comparison > 0 || (comparison === 0 && current && candidate.publicationIndex >= 0
+      && (current.publicationIndex < 0 || current.publicationIndex > candidate.publicationIndex))) {
+      latest.set(candidate.id, candidate);
+    }
   }
-  return new Set(suggestions.filter((suggestion) => {
-    const version = suggestion.version && parseSemVer(suggestion.version);
-    const newest = suggestion.id && latest.get(suggestion.id);
-    return version && newest && compareVersions(version, newest) < 0;
-  }).map((suggestion) => suggestion.manifestUrl));
+  return new Set(candidates.filter((candidate) => {
+    const newest = latest.get(candidate.id)!;
+    const comparison = compareVersions(candidate.version, newest.version);
+    // The published manifest list is ordered from newest to oldest.
+    return comparison < 0
+      || (comparison === 0 && newest.publicationIndex >= 0 && candidate.publicationIndex > newest.publicationIndex);
+  }).map(({ manifestUrl }) => manifestUrl));
 }
 
 export function groupManifestSuggestions(suggestions: LocalManifestSuggestion[]): LocalManifestSuggestion[][] {
