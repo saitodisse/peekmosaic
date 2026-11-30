@@ -10,9 +10,51 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#fcf8ed" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1c3742" media="(prefers-color-scheme: dark)" />
+    <style>
+      #host-entrance {
+        position: fixed;
+        z-index: 100;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: var(--pm-canvas, #fcf8ed);
+      }
+
+      #host-entrance img {
+        display: block;
+        width: min(78vw, 40rem);
+        height: auto;
+        max-height: 72dvh;
+        object-fit: contain;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        #host-entrance { background: var(--pm-canvas, #142b35); }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        #host-entrance img { animation: host-entrance-logo 0.55s ease-out both; }
+      }
+
+      @keyframes host-entrance-logo {
+        from { opacity: 0; transform: scale(0.94); }
+        to { opacity: 1; transform: scale(1); }
+      }
+    </style>
   </head>
   <body>
+    <div id="host-entrance">
+      <img src="/logos/main.png" alt="" width="1594" height="987" fetchpriority="high" />
+    </div>
     <div id="root"></div>
+    <script>
+      const root = document.getElementById('root');
+      root.inert = true;
+      setTimeout(() => {
+        document.getElementById('host-entrance').remove();
+        root.inert = false;
+      }, 2000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

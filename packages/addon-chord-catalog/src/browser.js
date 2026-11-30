@@ -4,7 +4,7 @@ import { ARTIST_EXPORT_ACTIONS, artistExport, FAVORITE_CHARTS_SERVICE } from './
 import { ARTIST_RELATIONS_FILE, MAX_ARTIST_RELATIONS_BYTES, parseArtistRelations } from './artist-relations.js';
 import { CATALOGS } from './data/catalogs.js';
 import { listCatalog, maximumChartViews, searchMetadataIndex, paginate } from './catalog.js';
-import { artistPortraitUrl, contentPath, toMeta, toContentJson, toTextOption } from './payloads-core.js';
+import { artistPortraitUrl, chartAlbumCover, contentPath, toMeta, toContentJson, toTextOption } from './payloads-core.js';
 import { createLibraryStore } from './library-store.js';
 import { MAX_ARCHIVE_BYTES } from './zip-source.js';
 import { sha256, sourceLines, updateSources, importArchive, importScraperFiles } from './source-import.js';
@@ -62,13 +62,19 @@ async function prepareSearchIndex() {
   return searchIndex ??= library.searchEntries()
     .then((entries) => {
       const artistPortraits = new Map();
+      const artistAlbumCovers = new Map();
       for (const { chart } of entries) {
         const slug = chart.artist?.slug;
         if (!slug || artistPortraits.has(slug)) continue;
         const portrait = artistPortraitUrl(chart, baseUrl);
         if (portrait) artistPortraits.set(slug, portrait);
+        else if (!artistAlbumCovers.has(slug)) {
+          const cover = chartAlbumCover(chart);
+          if (cover) artistAlbumCovers.set(slug, cover);
+        }
       }
-      return { entries: principalCharts(entries, (entry) => entry.version), catalogueMaxViews: maximumChartViews(entries), artistPortraits };
+      return { entries: principalCharts(entries, (entry) => entry.version), catalogueMaxViews: maximumChartViews(entries),
+        artistPortraits, artistAlbumCovers };
     })
     .catch((error) => { searchIndex = undefined; throw error; });
 }
@@ -124,8 +130,21 @@ export async function setup(host) {
   });
   host.registerService('peekmosaic.artist-recommendations', {
     directory: library.listArtistSummaries,
-    profile: library.getArtistRelations,
+    profile: (slug) => artistProfile(slug, { includeAlbumCovers: true }),
   });
+}
+
+async function artistProfile(slug, { includeAlbumCovers = false } = {}) {
+  const record = await library.getArtistRelations(slug);
+  if (!record || !record.related.length) return record;
+  const index = await prepareSearchIndex().catch(() => undefined);
+  if (!index) return record;
+  const related = record.related.map((artist) => ({
+    ...artist,
+    image: index.artistPortraits.get(artist.slug) ?? artist.image
+      ?? (includeAlbumCovers ? index.artistAlbumCovers.get(artist.slug) : undefined),
+  }));
+  return { ...record, related };
 }
 
 async function contentPayload(chart) {
@@ -201,12 +220,10 @@ export async function request({ url }) {
   const path = parsed.pathname.slice(base.pathname.length);
   const artistMatch = /^artist-relations\/([a-z0-9-]{1,160})\.json$/u.exec(path);
   if (artistMatch) {
-    const record = await library.getArtistRelations(artistMatch[1]);
+    const record = await artistProfile(artistMatch[1]);
     if (!record) return { status: 404, contentType: 'application/json',
       body: JSON.stringify({ error: 'Artist relationships not found' }) };
-    const index = await prepareSearchIndex().catch(() => undefined);
-    const related = record.related.map((artist) => ({ ...artist, image: index?.artistPortraits.get(artist.slug) }));
-    return { status: 200, contentType: 'application/json', body: JSON.stringify({ ...record, related }) };
+    return { status: 200, contentType: 'application/json', body: JSON.stringify(record) };
   }
   const match = /^(text)\/chart\/([^/]+)\/content\.(json|txt|indexeddb\.json)$/.exec(path) ?? /^(catalog|search|text)\/chart\/([^/]+)\.json$/.exec(path);
   if (!match) return undefined;

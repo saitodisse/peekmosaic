@@ -209,7 +209,7 @@ describe('App add-on bootstrap', () => {
     const installation = () => JSON.parse(window.localStorage.getItem(INSTALLATIONS_STORAGE_KEY)!);
     expect(upgrade()).not.toBeNull();
     await act(async () => upgrade().click());
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('New setup failed.');
+    expect(container.querySelector('.host-addon-manager [role="alert"]')?.textContent).toBe('New setup failed.');
     expect(installation().manifestUrls).toEqual([viewerUrl]);
     expect(installation().acceptedContractFingerprints).toEqual({ [viewerUrl]: oldFingerprint });
 
@@ -408,8 +408,11 @@ describe('App add-on bootstrap', () => {
     await chooseAlbum('');
     expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
 
+    const brandLink = container.querySelector<HTMLAnchorElement>('a[aria-label="PeekMosaic, início"]')!;
+    expect(container.querySelector('.host-site-header audio')).toBeNull();
+    expect(brandLink.querySelector('picture:not([hidden]) img')?.getAttribute('src')).toBe('/logos/peek-olhos-light.svg');
     await act(async () => {
-      container.querySelector<HTMLAnchorElement>('a[aria-label="PeekMosaic, início"]')!.click();
+      brandLink.click();
     });
     expect(window.location.href).toBe(new URL('/', window.location.origin).href);
     expect(container.querySelector<HTMLInputElement>('#global-addon-search')?.value).toBe('');

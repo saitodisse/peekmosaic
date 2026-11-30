@@ -381,18 +381,23 @@ describe('SearchResultPage', () => {
     expect(container.textContent).not.toContain('Unsafe');
   });
 
-  it('opens artist relations by default and starts with portraits and names', async () => {
+  it('opens artist relations with portraits, hover details, and direct catalogue navigation', async () => {
     const profileUrl = 'http://localhost:5295/artist-relations/bee-gees.json';
+    const onArtistSearch = vi.fn();
     const fetchResource = vi.fn(async (url) => Response.json(url === profileUrl ? {
-      name: 'Bee Gees', style: 'Internacional',
+      name: 'Bee Gees', style: 'Internacional', careerStart: 1958, listeners: 100,
+      audience: { source: 'Acervo', from: '2020-01-01', through: '2020-01-31',
+        totalListeners: 1000, minArtistListeners: 10, minSharedListeners: 5 },
       related: [
-        { slug: 'abba', name: 'ABBA', style: 'Pop', image: 'https://example.test/abba.jpg' },
+        { slug: 'abba', name: 'ABBA', style: 'Pop', image: 'https://example.test/abba.jpg',
+          careerStart: 1972, listeners: 80, sharedListeners: 20, discovery: { jev: 'both' },
+          evidence: [{ kind: 'mesmo_evento', url: 'https://example.test/event', detail: 'Festival de música' }] },
         { slug: 'eagles', name: 'Eagles', style: 'Rock' },
       ],
     } : { artistRelationsUrl: profileUrl }));
     const viewProvider: ContentViewProvider = { render: () => ({ html: '<pre>Am F C G</pre>' }) };
     await act(async () => root.render(
-      <SearchResultPage contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />,
+      <SearchResultPage contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} onArtistSearch={onArtistSearch} />,
     ));
     const details = container.querySelector<HTMLDetailsElement>('.host-artist-relations')!;
     expect(details.open).toBe(true);
@@ -404,6 +409,15 @@ describe('SearchResultPage', () => {
     expect(details.textContent).not.toMatch(/Internacional|Pop|Rock/);
     await act(async () => portrait.dispatchEvent(new Event('error')));
     expect(list.querySelector('.host-artist-candidate-portrait')?.textContent).toBe('A');
+    const artist = list.querySelector('button')!;
+    expect(artist.title).toContain('Início das carreiras: 1958 e 1972');
+    expect(artist.title).toContain('Jev: Nos dois sentidos');
+    expect(artist.title).toContain('Audiência em comum');
+    expect(artist.title).toContain('Mesmo evento, apresentações distintas · Festival de música');
+    expect(details.textContent).not.toMatch(/Início das carreiras|Audiência em comum|Festival de música/);
+    await act(async () => artist.click());
+    expect(onArtistSearch).toHaveBeenCalledExactlyOnceWith('ABBA');
+    expect(details.querySelector('.host-artist-comparison')).toBeNull();
   });
 
   it('loads only the selected YouTube video and keeps the external link available', async () => {

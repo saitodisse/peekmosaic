@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="208" viewBox="6 61 480 208" role="img" aria-labelledby="title">
+  <title id="title">Olhos em mosaico do PeekMosaic — olhos fechados</title>
+  <defs>
+    <g id="eye">
+      <path fill="#e9c46a" d="M12 169C20 110 70 67 128 67c55 0 100 37 112 96-34 30-106 47-161 18-9-5-10-12-5-20-25-5-47-1-62 8Z"/>
+      <path fill="#2a9d8f" d="M14 176c10-14 33-19 57-15-5 11-2 20 6 26l2 5c-4 3-7 9-7 15v42c-26-10-47-31-57-57-3-7-3-12-1-16Z"/>
+      <path fill="#e76f51" d="M83 194c56 29 123 14 158-22-9 51-57 90-111 90-17 0-32-3-48-9-3-1-4-3-4-6v-40c0-6 1-10 5-13Z"/>
+      <path fill="none" stroke="#264653" stroke-width="4.5" stroke-linecap="round" d="M83 189c54 28 121 13 154-20"/>
+    </g>
+  </defs>
+  <use href="#eye"/>
+  <use href="#eye" x="239"/>
+</svg>

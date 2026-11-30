@@ -143,8 +143,11 @@ it('reopens a saved scraper version after its source root changes', async () => 
 it('loads a standalone relationship file and links compatible chart pages to the local profile', async () => {
   const dataset = {
     schemaVersion: 1, catalogue: 'artist-portal-scraper',
-    artists: [{ slug: 'artist', name: 'Artist' }, { slug: 'other', name: 'Other' }],
-    pairs: [{ a: 'artist', b: 'other', discovery: { jev: 'both' } }],
+    artists: [{ slug: 'artist', name: 'Artist' }, { slug: 'other', name: 'Other' }, { slug: 'third', name: 'Third' }],
+    pairs: [
+      { a: 'artist', b: 'other', discovery: { jev: 'both' } },
+      { a: 'artist', b: 'third', discovery: { jev: 'both' } },
+    ],
   };
   vi.stubGlobal('location', { origin: 'http://localhost:5280' });
   vi.stubGlobal('fetch', vi.fn(async () => Response.json(dataset)));
@@ -154,22 +157,33 @@ it('loads a standalone relationship file and links compatible chart pages to the
     stored.putArtistRelations.mock.lastCall[0].find((artist) => artist.slug === slug));
   const chart = { id: 'song', title: 'Song', text: 'C', sourceId: 'artist-portal-scraper', artist: { name: 'Artist', slug: 'artist' } };
   const portrait = 'https://example.test/portrait.jpg';
-  stored.searchEntries.mockResolvedValue([createMetadataSearchEntry({
-    id: 'other-song', title: 'Other Song', text: 'C', artist: { name: 'Other', slug: 'other', image: portrait },
-  })]);
+  const cover = 'https://example.test/cover.jpg';
+  stored.searchEntries.mockResolvedValue([
+    { id: 'other-song', title: 'Other Song', text: 'C', artist: { name: 'Other', slug: 'other', image: portrait }, album: { coverImage: cover } },
+    { id: 'third-song', title: 'Third Song', text: 'C', artist: { name: 'Third', slug: 'third' }, album: { coverImage: cover } },
+  ].map(createMetadataSearchEntry));
   stored.getChartsByIds.mockReset().mockResolvedValue([chart]);
-  await setup({ registerService: vi.fn() });
+  const registerService = vi.fn();
+  await setup({ registerService });
   const response = await createTab().run('import-artist-relations', {
     artistRelations: JSON.stringify([{ name: 'artist-relations.v1.json', url: 'blob:relationships' }]),
   });
-  expect(response.body).toContain('artist-relations.v1.json: 2 artist profiles');
+  expect(response.body).toContain('artist-relations.v1.json: 3 artist profiles');
   const openedUrl = new URL('./text/chart/song/content.json', import.meta.url).href;
   const opened = JSON.parse((await request({ url: openedUrl })).body);
   const storedRecord = await request({ url: opened.localChartRecordUrl });
   expect(storedRecord).toMatchObject({ status: 200, contentType: 'application/json' });
   expect(JSON.parse(storedRecord.body)).toEqual(chart);
   const profile = JSON.parse((await request({ url: opened.artistRelationsUrl })).body);
-  expect(profile.related).toMatchObject([{ slug: 'other', discovery: { jev: 'both' }, image: portrait }]);
+  expect(profile.related).toEqual(expect.arrayContaining([
+    expect.objectContaining({ slug: 'other', discovery: { jev: 'both' }, image: portrait }),
+  ]));
+  expect(profile.related.find(({ slug }) => slug === 'third')).not.toHaveProperty('image');
+  const recommendations = registerService.mock.calls.find(([id]) => id === 'peekmosaic.artist-recommendations')[1];
+  expect((await recommendations.profile('artist')).related).toEqual(expect.arrayContaining([
+    expect.objectContaining({ slug: 'other', image: portrait }),
+    expect.objectContaining({ slug: 'third', image: cover }),
+  ]));
 
   vi.stubGlobal('fetch', vi.fn(async () => new Response('invalid JSON')));
   const failed = await createTab().run('import-artist-relations', {

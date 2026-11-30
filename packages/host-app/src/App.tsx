@@ -9,8 +9,9 @@ import { orderAddonKeysByDependencies } from './runtime/dependency-graph';
 import { ConsoleLogger } from './runtime/logger';
 import { FetchAddonLoader } from './runtime/loader';
 import { Header } from './components/Header';
-import { EntranceAnimation } from './components/EntranceAnimation';
-import { ADDON_INSTALL_SECTION_ID, AddonManager } from './components/AddonManager';
+import { AddonManager } from './components/AddonManager';
+import { BrandAudioSettings } from './components/BrandAudioSettings';
+import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { SearchResultPage } from './components/SearchResultPage';
 import { CONTENT_VIEW_SERVICE, type ContentViewProvider } from './content-view';
@@ -158,6 +159,29 @@ interface AppProps {
 }
 
 export function App({ importAddonModule }: AppProps = {}) {
+  const [brandAudio, setBrandAudio] = useState<BrandAudioConfig | null | false>();
+  const [resetting, setResetting] = useState(false);
+  const brandAudioWriteRef = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    let active = true;
+    void readBrandAudio().then(
+      (config) => { if (active) setBrandAudio(config); },
+      () => { if (active) setBrandAudio(false); },
+    );
+    return () => { active = false; };
+  }, []);
+
+  const updateBrandAudio = async (config: BrandAudioConfig | null) => {
+    const write = saveBrandAudio(config);
+    brandAudioWriteRef.current = write;
+    try {
+      await write;
+      setBrandAudio(config);
+    } finally {
+      if (brandAudioWriteRef.current === write) brandAudioWriteRef.current = null;
+    }
+  };
+
   const [registry] = useState(() => {
     const registry = new ServiceRegistry();
     registry.register(FAVORITE_CHARTS_SERVICE, { listUrls: listFavoriteChartUrls }, 'host', undefined, {
@@ -258,8 +282,8 @@ export function App({ importAddonModule }: AppProps = {}) {
     [importAddonModule, logger, registry],
   );
 
-  const scrollToAddonInstallSection = useCallback(() => {
-    const target = document.getElementById(ADDON_INSTALL_SECTION_ID);
+  const scrollToSettings = useCallback(() => {
+    const target = document.getElementById('host-settings-title');
     if (!target) return;
     const headerHeight = document.querySelector('.host-site-header')?.getBoundingClientRect().height ?? 0;
     target.style.scrollMarginTop = `${Math.ceil(headerHeight + 16)}px`;
@@ -270,13 +294,13 @@ export function App({ importAddonModule }: AppProps = {}) {
 
   useEffect(() => {
     if (route !== ROUTES.settings) return;
-    const frame = window.requestAnimationFrame(scrollToAddonInstallSection);
+    const frame = window.requestAnimationFrame(scrollToSettings);
     return () => window.cancelAnimationFrame(frame);
-  }, [route, scrollToAddonInstallSection]);
+  }, [route, scrollToSettings]);
 
   const handleSettingsNavigate = useCallback(() => {
-    if (route === ROUTES.settings) window.requestAnimationFrame(scrollToAddonInstallSection);
-  }, [route, scrollToAddonInstallSection]);
+    if (route === ROUTES.settings) window.requestAnimationFrame(scrollToSettings);
+  }, [route, scrollToSettings]);
 
   const loadRemoteAddon = useCallback(async (manifestUrl: string): Promise<AddonInstance> => {
     return createLoader().load(manifestUrl);
@@ -900,12 +924,14 @@ export function App({ importAddonModule }: AppProps = {}) {
     addonLifecycleRef.current += 1;
     factoryResetRef.current = true;
     setLoading(true);
+    setResetting(true);
     try {
       const stateStores = registry.getAll<AddonStateStore>('state-store');
       await Promise.allSettled(stateStores.map((store) => store.clear()));
       for (const addon of addons) registry.clearAddon(addon.manifestUrl);
       let resetError: unknown;
       try {
+        await brandAudioWriteRef.current?.catch(() => {});
         await resetFactoryStorage();
       } catch (error) {
         resetError = error;
@@ -920,8 +946,10 @@ export function App({ importAddonModule }: AppProps = {}) {
       clearSearch();
       void setSearchUrl({ size: null });
       setSearchStateReady(true);
+      setBrandAudio(null);
       if (resetError) throw resetError;
     } finally {
+      setResetting(false);
       setLoading(false);
     }
   }, [addons, clearSearch, registry, setSearchUrl]);
@@ -1031,7 +1059,6 @@ export function App({ importAddonModule }: AppProps = {}) {
 
   return (
     <div className="host-app-shell">
-      <EntranceAnimation />
       <KeyboardShortcuts dialogRef={shortcutsDialogRef} />
       <Header
         addons={addons.filter((addon) => !disabledAddonUrls.includes(addon.manifestUrl))}
@@ -1040,6 +1067,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         searching={!showingArtistRanking && searching}
         activePage={route === ROUTES.home ? 'home' : showingFavorites ? 'favorites' : route === ROUTES.settings ? 'settings' : undefined}
         searchLabel={showingArtistRanking ? 'Filtrar artistas no ranking' : undefined}
+        brandAudio={resetting ? null : brandAudio || null}
         onSearchValueChange={setSearchInput}
         onSearch={(value) => {
           if (showingArtistRanking) void setSearchUrl({ q: value.trim() || null });
@@ -1110,7 +1138,14 @@ export function App({ importAddonModule }: AppProps = {}) {
         />}
         {route === ROUTES.settings ? (
           <section className="host-settings-page">
-            <h1>Configurações</h1>
+            <h1 id="host-settings-title">Configurações</h1>
+            <details className="host-brand-settings-panel">
+              <summary>Áudio e animação do logo</summary>
+              <p>Escolha um WAV sem compressão para tocar ao clicar no logo. O arquivo e as marcações ficam neste navegador.</p>
+              {brandAudio === false ? <p role="alert">O armazenamento local está indisponível neste navegador.</p>
+                : brandAudio === undefined || resetting ? <p role="status">Carregando configuração do logo…</p>
+                  : <BrandAudioSettings config={brandAudio} onSave={updateBrandAudio} />}
+            </details>
             <AddonManager
               addons={addons}
               onResourcesChanged={refreshResources}

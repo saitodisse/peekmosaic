@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { contexts, findArtist, formatDay, models, normalize, percentage, rankCategories, rankCoListening, rankContext, rankRelated } from '../artist-recommendations';
-import type { ArtistRanking, ArtistRecommendationsProvider, ArtistSummary, Profile } from '../artist-recommendations';
+import type { ArtistRanking, ArtistRecommendationsProvider, ArtistSummary, Profile, Related } from '../artist-recommendations';
 
 const scoreFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
-const shortListSize = 5;
+const previewSize = 12;
+
+function RecommendationPortrait({ artist }: { artist: Related }) {
+  const [failedImage, setFailedImage] = useState<string>();
+  const image = artist.image;
+  const initials = artist.name.trim().split(/\s+/).slice(0, 2)
+    .map((part) => Array.from(part)[0]).join('').toLocaleUpperCase('pt-BR');
+  return <span className="host-recommendation-portrait" aria-hidden="true">
+    {initials}
+    {image && /^https?:\/\//i.test(image) && image !== failedImage && (
+      <img src={image} alt="" loading="lazy" decoding="async" onError={() => setFailedImage(image)} />
+    )}
+  </span>;
+}
 
 interface ArtistRecommendationsProps {
   name: string;
@@ -90,7 +103,7 @@ export function ArtistRecommendations({ name, provider, revision, ranking, query
     </section>}
     {provider &&
     <aside className="host-artist-sidebar" aria-label={`Recomendações para ${name}`}>
-      <h2>Recomendações</h2>
+      <header className="host-recommendation-header"><h2>Recomendações</h2></header>
       {failed && <p role="alert">Não foi possível carregar as recomendações.{' '}
         <button type="button" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>Tentar novamente</button>
       </p>}
@@ -99,20 +112,37 @@ export function ArtistRecommendations({ name, provider, revision, ranking, query
       {data && data.directory.length > 0 && !profile && <p>O arquivo importado não tem um perfil para {name}.</p>}
       {profile && <>
         <section aria-label="Artistas mais relacionados">
-          <h3><button type="button" className="host-ranking-toggle" aria-pressed={ranking === 'related'} onClick={() => toggleRanking('related')}>{relatedTitle}</button></h3>
-          {related.length ? <>
-            <p>Ordenados pelos votos de recomendação, vínculos com fonte e coescuta.</p>
-            <ul className="host-recommendation-list">{related.slice(0, shortListSize).map(({ artist }) => (
-              <li key={artist.slug}>{artistButton(artist)}{artist.style && <small>{artist.style}</small>}</li>
+          <div className="host-recommendation-heading">
+            <h3>{relatedTitle}</h3>
+            {related.length > 0 && <button type="button" className="host-ranking-toggle" aria-label="Ver ranking de artistas relacionados"
+              aria-pressed={ranking === 'related'} onClick={() => toggleRanking('related')}>Ranking ↗</button>}
+          </div>
+          {related.length ? (
+            <ul className="host-recommendation-gallery">{related.slice(0, previewSize).map(({ artist }) => (
+              <li key={artist.slug}><button type="button" onClick={() => onArtistSearch(artist.name)}>
+                <RecommendationPortrait artist={artist} />
+                <span className="host-recommendation-name">
+                  <strong>{artist.name}</strong>
+                  {artist.style && <small>{artist.style}</small>}
+                </span>
+              </button></li>
             ))}</ul>
-          </> : <p>Os dados importados não indicam artistas relacionados.</p>}
+          ) : <p>Os dados importados não indicam artistas relacionados.</p>}
         </section>
         <section aria-label="Coescuta">
-          <h3><button type="button" className="host-ranking-toggle" aria-pressed={ranking === 'co-listening'} onClick={() => toggleRanking('co-listening')}>{coListeningTitle}</button></h3>
+          <div className="host-recommendation-heading">
+            <h3>{coListeningTitle}</h3>
+            {coListening.length > 0 && <button type="button" className="host-ranking-toggle" aria-label="Ver ranking de coescuta"
+              aria-pressed={ranking === 'co-listening'} onClick={() => toggleRanking('co-listening')}>Ranking ↗</button>}
+          </div>
           {coListening.length && profile.audience ? <>
             <p>Percentual dos ouvintes de {profile.name} no {profile.audience.source}, de {formatDay(profile.audience.from)} a {formatDay(profile.audience.through)}.</p>
-            <ul className="host-recommendation-list">{coListening.slice(0, shortListSize).map(({ artist, rates }) => (
-              <li key={artist.slug}>{artistButton(artist)}<span>{percentage.format(rates.fromArtist)}</span></li>
+            <ul className="host-recommendation-listening">{coListening.slice(0, previewSize).map(({ artist, rates }) => (
+              <li key={artist.slug}><button type="button" onClick={() => onArtistSearch(artist.name)}>
+                <RecommendationPortrait artist={artist} />
+                <strong>{artist.name}</strong>
+                <span className="host-recommendation-percentage">{percentage.format(rates.fromArtist)}</span>
+              </button></li>
             ))}</ul>
           </> : <p>Amostra insuficiente para mostrar coescuta.</p>}
         </section>

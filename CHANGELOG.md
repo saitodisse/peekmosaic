@@ -4,6 +4,19 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.28.0] - 2026-11-30
+
+### Added
+
+- Choose a local WAV for the PeekMosaic logo and set when its eyes change position. Edit individual cues, paste a timeline, or load an Audacity label file. Save the audio and timeline in the browser.
+- Show up to twelve artists in each recommendation preview, with portraits or album covers, in a wider responsive sidebar.
+
+### Changed
+
+- Keep the startup splash silent and visible for two seconds.
+- Open an artist's song list directly from the reader. Show comparison details on hover.
+- Publish Chord Chart Catalogue 1.8.0, Chord Chart Viewer 1.4.2, and Chord Chart Editor 1.1.3 in fixed add-on release 1.24.0.
+
 ## [1.27.1] - 2026-11-29
 
 ### Fixed

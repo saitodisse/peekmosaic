@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="499" height="312" viewBox="0 0 499 312" role="img" aria-labelledby="title">
+  <title id="title">Dois olhos em mosaico espiando para a direita</title>
+
+  <rect id="fundo" width="499" height="312" fill="#264653"/>
+
+  <g id="olho-esquerdo">
+    <path id="esquerdo-amarelo" fill="#E9C46A"
+      d="M12 168C21 122 61 77 110 69C172 58 226 98 241 161C216 135 192 125 157 125C125 125 98 139 82 157C60 151 32 154 15 168Q12 171 12 168Z"/>
+    <path id="esquerdo-verde" fill="#2A9D8F"
+      d="M15 176C28 162 54 157 75 160Q80 160 77 166C72 175 69 183 74 190Q75 192 74 195Q72 200 73 245Q73 251 69 249C44 238 21 213 14 190Q11 181 15 176Z"/>
+    <path id="esquerdo-pessego" fill="#E76F51"
+      d="M83 196C124 213 190 216 237 181Q242 177 239 185C221 239 159 279 84 254Q78 252 78 247L78 202Q78 194 83 196Z"/>
+    <path id="esquerdo-claro" fill="#F8EFE0"
+      d="M78 177C86 155 116 134 150 132C193 128 225 146 241 171C211 198 137 217 80 189Q75 187 78 177Z"/>
+    <circle id="esquerdo-pupila" cx="201.5" cy="164.5" r="24" fill="#264653"/>
+  </g>
+
+  <g id="olho-direito">
+    <path id="direito-amarelo" fill="#E9C46A"
+      d="M253 168C262 121 302 77 350 69C411 58 464 98 478 162C453 136 429 125 394 125C362 125 335 141 320 159C301 154 271 158 256 169Q253 172 253 168Z"/>
+    <path id="direito-verde" fill="#2A9D8F"
+      d="M256 177C270 164 291 161 311 164Q316 164 313 170C309 177 306 184 311 191Q312 193 311 196Q309 201 309 245Q309 251 305 248C281 236 261 213 255 191Q252 182 256 177Z"/>
+    <path id="direito-pessego" fill="#E76F51"
+      d="M321 196C361 214 430 214 474 181Q478 177 476 185C459 239 397 279 321 254Q315 252 315 247L315 203Q315 194 321 196Z"/>
+    <path id="direito-claro" fill="#F8EFE0"
+      d="M315 178C323 155 353 134 388 132C430 128 462 146 478 171C448 198 375 217 317 189Q312 187 315 178Z"/>
+    <circle id="direito-pupila" cx="436.5" cy="164.5" r="24" fill="#264653"/>
+  </g>
+</svg>

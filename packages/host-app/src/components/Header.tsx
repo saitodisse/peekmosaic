@@ -1,6 +1,13 @@
 import type { AddonInstance } from "@addons-poc/protocol";
+import { useEffect, useRef, useState } from "react";
+import { brandEyesAt, type BrandAudioConfig, type BrandEyes } from "../brand-audio";
 import { Link, ROUTES } from "../router";
 
+const BRAND_EYE_IMAGES = {
+  od: { light: "/logos/peek-olhos-light.svg", dark: "/logos/peek-olhos-dark.svg" },
+  oe: { light: "/logos/peek-olhos-esquerda.svg", dark: "/logos/peek-olhos-esquerda-dark.svg" },
+  of: { light: "/logos/peek-olhos-fechados.svg", dark: "/logos/peek-olhos-fechados-dark.svg" },
+};
 interface HeaderProps {
   addons: AddonInstance[];
   searchValue: string;
@@ -8,6 +15,7 @@ interface HeaderProps {
   searching?: boolean;
   activePage?: 'home' | 'favorites' | 'settings';
   searchLabel?: string;
+  brandAudio?: BrandAudioConfig | null;
   onSearchValueChange: (value: string) => void;
   onSearch: (value: string) => void;
   onClearSearch: () => void;
@@ -22,13 +30,49 @@ export function Header({
   searching = false,
   activePage,
   searchLabel = "Buscar música ou artista",
+  brandAudio,
   onSearchValueChange,
   onSearch,
   onClearSearch,
   onBrandNavigate,
   onSettingsNavigate,
 }: HeaderProps) {
+  const brandAudioRef = useRef<HTMLAudioElement>(null);
+  const [loadedTrack, setLoadedTrack] = useState<{ audio: Blob; url: string }>();
+  const [brandEyes, setBrandEyes] = useState<BrandEyes | null>(null);
+  const track = brandAudio?.audio;
+  const trackUrl = loadedTrack && loadedTrack.audio === track ? loadedTrack.url : undefined;
+  const animatingBrandEyes = Boolean(trackUrl) && brandEyes !== null;
   const errorCount = addons.filter((addon) => addon.status === "error").length;
+
+  useEffect(() => {
+    setBrandEyes(null);
+    if (!track) {
+      setLoadedTrack(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(track);
+    setLoadedTrack({ audio: track, url });
+    return () => URL.revokeObjectURL(url);
+  }, [track]);
+
+  useEffect(() => {
+    const audio = brandAudioRef.current;
+    if (!animatingBrandEyes || !audio || !brandAudio) return;
+
+    let previousEyes: BrandEyes | undefined;
+    const syncBrandEyes = () => {
+      const eyes = brandEyesAt(brandAudio.cues, audio.currentTime);
+      if (eyes !== previousEyes) {
+        previousEyes = eyes;
+        setBrandEyes(eyes);
+      }
+      frame = requestAnimationFrame(syncBrandEyes);
+    };
+
+    let frame = requestAnimationFrame(syncBrandEyes);
+    return () => cancelAnimationFrame(frame);
+  }, [animatingBrandEyes, brandAudio]);
 
   return (
     <header className="host-site-header" lang="pt-BR">
@@ -40,13 +84,21 @@ export function Header({
           onClick={(event) => {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
+            const audio = brandAudioRef.current;
+            if (audio && brandAudio) {
+              audio.currentTime = 0;
+              if (!audio.paused) setBrandEyes(brandEyesAt(brandAudio.cues, 0));
+              void audio.play().catch(() => {});
+            }
             onBrandNavigate();
           }}
         >
-          <picture>
-            <source srcSet="/logos/peek-olhos-dark.svg" media="(prefers-color-scheme: dark)" />
-            <img src="/logos/peek-olhos-light.svg" alt="" width="80" height="35" />
-          </picture>
+          {Object.entries(BRAND_EYE_IMAGES).map(([eyes, images]) => (
+            <picture key={eyes} hidden={(animatingBrandEyes ? brandEyes : "od") !== eyes}>
+              <source srcSet={images.dark} media="(prefers-color-scheme: dark)" />
+              <img src={images.light} alt="" width="80" height="35" />
+            </picture>
+          ))}
           <span>PeekMosaic</span>
         </a>
 
@@ -103,6 +155,17 @@ export function Header({
           </nav>
         </div>
       </div>
+      {trackUrl && brandAudio && <audio
+        key={trackUrl}
+        ref={brandAudioRef}
+        src={trackUrl}
+        preload="auto"
+        hidden
+        onPlaying={(event) => setBrandEyes(brandEyesAt(brandAudio.cues, event.currentTarget.currentTime))}
+        onPause={() => setBrandEyes(null)}
+        onEnded={() => setBrandEyes(null)}
+        onError={() => setBrandEyes(null)}
+      />}
       <div id="host-reading-status" />
     </header>
   );

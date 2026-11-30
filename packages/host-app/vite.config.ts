@@ -22,7 +22,17 @@ export default defineConfig({
     apply: 'build',
     generateBundle(_options, bundle) {
       const files = Object.keys(bundle).filter((name) => !name.endsWith('.map'));
-      const brandAssets = ['/peekmosaic-icon.svg', '/logos/main.png', '/logos/peek-olhos-light.svg', '/logos/peek-olhos-dark.svg', '/peekmosaic-app-icon-1024.png'];
+      const brandAssets = [
+        '/peekmosaic-icon.svg',
+        '/peekmosaic-app-icon-1024.png',
+        '/logos/main.png',
+        '/logos/peek-olhos-light.svg',
+        '/logos/peek-olhos-dark.svg',
+        '/logos/peek-olhos-esquerda.svg',
+        '/logos/peek-olhos-esquerda-dark.svg',
+        '/logos/peek-olhos-fechados.svg',
+        '/logos/peek-olhos-fechados-dark.svg',
+      ];
       const assets = ['/index.html', '/manifest.webmanifest', ...brandAssets, ...files.map((name) => `/${name}`)];
       const hash = createHash('sha256').update(Object.values(bundle).map((entry) => entry.type === 'chunk' ? entry.code : String(entry.source)).join(''));
       for (const name of brandAssets) hash.update(readFileSync(new URL(`./public${name}`, import.meta.url)));

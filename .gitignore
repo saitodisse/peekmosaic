@@ -7,3 +7,4 @@ temp/
 .vercel
 
 deployment/addons/public/
+/packages/host-app/public/audio/

@@ -36,8 +36,12 @@ it('keeps related artists visible while ranking the full directory and filters c
       totalListeners: 500, minArtistListeners: 30, minSharedListeners: 5 },
     related: [
       { slug: 'zeca', name: 'Zeca Baleiro', discovery: { jev: 'ba', microsoft: 'ab' } },
-      { slug: 'titas', name: 'Titãs', listeners: 50, sharedListeners: 20, discovery: { jev: 'ab', microsoft: 'both' } },
+      { slug: 'titas', name: 'Titãs', listeners: 50, sharedListeners: 20,
+        image: 'https://example.test/titas.jpg', discovery: { jev: 'ab', microsoft: 'both' } },
       { slug: 'paralamas', name: 'Os Paralamas do Sucesso', listeners: 60, sharedListeners: 4, discovery: { jev: 'ab' } },
+      ...Array.from({ length: 12 }, (_, index) => ({
+        slug: `relacionado-${index}`, name: `Relacionado ${index}`, listeners: 50, sharedListeners: 5,
+      })),
     ],
   };
   const provider: ArtistRecommendationsProvider = {
@@ -64,6 +68,15 @@ it('keeps related artists visible while ranking the full directory and filters c
     const related = container.querySelector('[aria-label="Artistas mais relacionados"]')!;
     const audience = container.querySelector('[aria-label="Coescuta"]')!;
     expect(related.querySelector('li')?.textContent).toContain('Titãs');
+    expect(related.querySelectorAll('li')).toHaveLength(12);
+    expect(audience.querySelectorAll('li')).toHaveLength(12);
+    const portrait = related.querySelector('img')!;
+    expect(portrait.getAttribute('src')).toBe('https://example.test/titas.jpg');
+    expect(audience.querySelector('img')?.getAttribute('src')).toBe(portrait.getAttribute('src'));
+    await act(async () => portrait.dispatchEvent(new Event('error')));
+    expect(related.querySelector('img')).toBeNull();
+    await act(async () => related.querySelector<HTMLButtonElement>('li button')?.click());
+    expect(openArtist).toHaveBeenLastCalledWith('Titãs');
     expect(audience.textContent).toContain('20%');
     expect(audience.textContent).not.toContain('Paralamas');
 
@@ -85,13 +98,14 @@ it('keeps related artists visible while ranking the full directory and filters c
     expect(filtered[0].value).toBe(2);
     expect(filtered[0].textContent).toBe('Titãs2/3');
     await act(async () => root.render(<TestView />));
-    await act(async () => related.querySelector<HTMLButtonElement>('h3 button')?.click());
+    await act(async () => related.querySelector<HTMLButtonElement>('.host-ranking-toggle')?.click());
     expect(container.querySelector('#artist-ranking h2')?.textContent).toContain('Legião Urbana');
     const relatedRanks = [...container.querySelectorAll<HTMLLIElement>('#artist-ranking li')];
-    expect(relatedRanks.map((row) => [row.value, row.textContent])).toEqual([
+    expect(relatedRanks).toHaveLength(15);
+    expect(relatedRanks.slice(0, 3).map((row) => [row.value, row.textContent])).toEqual([
       [1, 'Titãs2 de 2 modelos'], [2, 'Zeca Baleiro1 de 2 modelos'], [2, 'Os Paralamas do Sucesso1 de 2 modelos'],
     ]);
-    await act(async () => audience.querySelector<HTMLButtonElement>('h3 button')?.click());
+    await act(async () => audience.querySelector<HTMLButtonElement>('.host-ranking-toggle')?.click());
     expect(container.querySelector('#artist-ranking li')?.textContent).toBe('Titãs20%');
     await act(async () => container.querySelector<HTMLButtonElement>('#artist-ranking .host-ranking-toggle')?.click());
     expect(container.querySelector('#artist-ranking')).toBeNull();

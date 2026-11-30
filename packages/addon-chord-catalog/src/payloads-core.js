@@ -47,11 +47,15 @@ export function artistPortraitUrl(chart, baseUrl) {
     : scraperPortrait ? chart.imageUrl : undefined;
 }
 
+export function chartAlbumCover(chart) {
+  return chart.album?.coverImage ?? (chart.sourceId === 'artist-portal-scraper'
+    ? scraperAlbumCover(chart.imageUrl) : undefined);
+}
+
 /** Row shape shared by the `catalog` and `search` resources. */
 export function toMeta(chart, baseUrl, versionCount = chart.versionCount ?? 1) {
   const artistImage = artistPortraitUrl(chart, baseUrl);
-  const albumCover = chart.album?.coverImage ?? (chart.sourceId === 'artist-portal-scraper'
-    ? scraperAlbumCover(chart.imageUrl) : undefined);
+  const albumCover = chartAlbumCover(chart);
   return {
     id: chart.id,
     type: CHART_TYPE,
