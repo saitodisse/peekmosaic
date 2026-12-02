@@ -74,10 +74,10 @@ export function AddonContractView({ manifest, manifestUrl, stateDestination }: A
 
       <section aria-label="Complete manifest JSON" style={{ overflow: 'hidden', border: '1px solid var(--pm-border)', borderRadius: 10, background: 'var(--pm-field)' }}>
         <header style={{ padding: '11px 14px', borderBottom: '1px solid var(--pm-surface)', background: 'var(--pm-field)' }}>
-          <span style={{ display: 'block', color: 'var(--pm-success)', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 'max(14px, 1.03125rem)' }}>manifest $ cat {manifestUrl}</span>
-          <strong style={{ display: 'block', marginTop: 4, color: 'var(--pm-text)', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 'max(14px, 1.21875rem)' }}>Complete installed JSON</strong>
+          <span style={{ display: 'block', color: 'var(--pm-success)', fontFamily: 'var(--pm-font-mono)', fontSize: 'max(14px, 1.03125rem)' }}>manifest $ cat {manifestUrl}</span>
+          <strong style={{ display: 'block', marginTop: 4, color: 'var(--pm-text)', fontFamily: 'var(--pm-font-mono)', fontSize: 'max(14px, 1.21875rem)' }}>Complete installed JSON</strong>
         </header>
-        <pre style={{ maxHeight: 480, margin: 0, overflow: 'auto', padding: 18, color: 'var(--pm-muted)', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 'max(14px, 1.125rem)', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        <pre style={{ maxHeight: 480, margin: 0, overflow: 'auto', padding: 18, color: 'var(--pm-muted)', fontFamily: 'var(--pm-font-mono)', fontSize: 'max(14px, 1.125rem)', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           <JsonHighlighter json={manifest} space={2} />
         </pre>
       </section>

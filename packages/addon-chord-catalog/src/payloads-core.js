@@ -1,5 +1,5 @@
 import { VOICINGS } from './data/voicings.js';
-import { chartSections } from './catalog.js';
+import { chartCategory, chartSections } from './catalog.js';
 import { chartVersionRecord } from './chart-versions.js';
 import { scraperAlbumCover, sourcePageMetadata, youtubeVideo } from './source-page.js';
 
@@ -66,6 +66,7 @@ export function toMeta(chart, baseUrl, versionCount = chart.versionCount ?? 1) {
       { id: 'artist', label: 'Artist', value: chart.artist?.name ?? 'Unknown artist', image: artistImage },
       { id: 'song', label: 'Song', value: chart.title, image: albumCover ?? chart.imageUrl, url: absolute(baseUrl, contentPath(chart, 'txt')) },
       { id: 'versions', label: 'Versions', value: String(versionCount) },
+      { id: 'category', label: 'Category', value: chartCategory(chart) },
       {
         id: 'album',
         label: 'Album · First released',

@@ -256,6 +256,7 @@ describe('SearchResultPage', () => {
   });
 
   it('keeps the current reading values in the header and updates them through keyboard shortcuts', async () => {
+    const onArtistSearch = vi.fn();
     const statusTarget = document.createElement('div');
     statusTarget.id = 'host-reading-status';
     document.body.prepend(statusTarget);
@@ -293,12 +294,16 @@ describe('SearchResultPage', () => {
       const fetchResource = vi.fn(async () => Response.json({
         musicalWork: { artistName: 'Bob Marley', artistImage: 'https://example.test/bob.jpg' },
       })) as unknown as typeof fetch;
-      await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} />));
+      await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} onArtistSearch={onArtistSearch} />));
       expect(statusTarget.querySelector('output')).toBeNull();
       await act(async () => snapshot.resolve(responseForChart('20', '-1', 'Ab')));
       expect(statusTarget.textContent).toContain('Font size20 px');
       const title = statusTarget.querySelector('h1.host-reading-status-title');
       expect(title?.textContent).toBe('Concrete Jungle — Bob Marley');
+      const artist = title?.querySelector<HTMLButtonElement>('button[aria-label="Ver músicas de Bob Marley"]');
+      expect(artist?.textContent).toBe('Bob Marley');
+      await act(async () => artist!.click());
+      expect(onArtistSearch).toHaveBeenCalledExactlyOnceWith('Bob Marley');
       expect(title?.previousElementSibling?.getAttribute('alt')).toBe('Retrato de Bob Marley');
       expect(container.querySelector('.host-article-header h1')).toBeNull();
       const transposeOutput = () => statusTarget.querySelector('output[aria-label="Transpose (semitones)"]')?.textContent;

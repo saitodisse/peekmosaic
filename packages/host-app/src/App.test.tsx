@@ -309,6 +309,7 @@ describe('App add-on bootstrap', () => {
         { id: 'artist', label: 'Artist', value: 'Skank', image: 'https://fixtures.test/skank.jpg' },
         { id: 'song', label: 'Song', value: name, image: `https://fixtures.test/${encodeURIComponent(name)}.jpg` },
         { id: 'versions', label: 'Versions', value: name === 'Água' ? '3' : '1' },
+        { id: 'category', label: 'Category', value: name === 'Lua' ? 'MPB' : name === 'Zulu' ? 'Samba' : 'Rock' },
         { id: 'album', label: 'Album', value: ['Água', 'Vento'].includes(name) ? 'Fixture' : '—',
           ...(['Lua', 'Zulu'].includes(name) ? { image: 'https://fixtures.test/cover.jpg' } : {}) },
       ],
@@ -388,7 +389,7 @@ describe('App add-on bootstrap', () => {
     expect(titles()).toEqual(['Zulu']);
 
     const albumSelect = container.querySelector<HTMLSelectElement>('.host-catalog-album-filter select')!;
-    expect([...albumSelect.options].map(({ text }) => text)).toEqual(['Todos os álbuns', 'Fixture', 'Capa sem título · Lua']);
+    expect([...albumSelect.options].map(({ text }) => text)).toEqual(['Todos os álbuns', 'Fixture', 'Lua']);
     async function chooseAlbum(album: string) {
       await act(async () => {
         albumSelect.value = album;
@@ -398,14 +399,66 @@ describe('App add-on bootstrap', () => {
     }
     await chooseAlbum('cover:https://fixtures.test/cover.jpg');
     expect(titles()).toEqual(['Lua', 'Zulu']);
-    expect(container.querySelector('tbody .host-catalog-detail')?.textContent).toBe('Capa sem título · Lua');
+    expect([...container.querySelectorAll('tbody .host-catalog-category')].map((item) => item.textContent)).toEqual(['MPB', 'Samba']);
+    expect(container.querySelector('tbody .host-catalog-detail:not(.host-catalog-category)')).toBeNull();
     expect(new URLSearchParams(window.location.search).get('page')).toBeNull();
     expect(new URLSearchParams(window.location.search).get('album')).toBe('cover:https://fixtures.test/cover.jpg');
     expect(container.querySelector<HTMLButtonElement>('button[aria-label="Próxima página"]')?.disabled).toBe(true);
     await chooseAlbum('title:fixture');
     expect(titles()).toEqual(['Água', 'Vento']);
-    expect(container.querySelector('tbody .host-catalog-detail')?.textContent).toBe('Álbum: Fixture');
+    expect(container.querySelector('tbody .host-catalog-detail:not(.host-catalog-category)')?.textContent).toBe('Álbum: Fixture');
     await chooseAlbum('');
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+
+    const filter = container.querySelector<HTMLDetailsElement>('.host-catalog-category-filter')!;
+    filter.open = true;
+    async function toggleCategory(category: string) {
+      await act(async () => {
+        [...filter.querySelectorAll('label')].find((label) => label.textContent === category)!.querySelector('input')!.click();
+        await new Promise((resolve) => setTimeout(resolve, 80));
+      });
+    }
+    await toggleCategory('MPB');
+    expect(titles()).toEqual(['Lua']);
+    await toggleCategory('Samba');
+    expect(titles()).toEqual(['Lua', 'Zulu']);
+    expect(new URLSearchParams(window.location.search).get('categories')).toBe('MPB,Samba');
+    const clickCategory = async (selector: string, category: string) => {
+      await act(async () => {
+        [...container.querySelectorAll<HTMLButtonElement>(selector)]
+          .find((button) => button.textContent === category)!.click();
+        await new Promise((resolve) => setTimeout(resolve, 80));
+      });
+      expect(window.location.hash).toBe('#/');
+      expect(new URLSearchParams(window.location.search).get('categories')).toBe(category);
+      expect(container.querySelector('.host-artist-songs-title')?.textContent).toBe(category);
+      expect(filter.querySelector('summary')?.textContent).toBe(`Categorias: ${category}`);
+    };
+    await clickCategory('tbody .host-catalog-category button', 'Samba');
+    expect(titles()).toEqual(['Zulu']);
+    filter.open = false;
+    const clearCategories = container.querySelector<HTMLButtonElement>('.host-catalog-clear-categories')!;
+    expect(clearCategories.textContent).toBe('Limpar categorias');
+    expect(filter.contains(clearCategories)).toBe(false);
+    await act(async () => {
+      clearCategories.click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(new URLSearchParams(window.location.search).get('categories')).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('artist')).toBe('Skank');
+    expect(container.querySelector('.host-catalog-clear-categories')).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('.host-artist-songs-title'));
+    await act(async () => {
+      [...container.querySelectorAll('button')].find((button) => button.textContent === 'Cards')!.click();
+    });
+    await clickCategory('.host-catalog-card .host-catalog-category button', 'MPB');
+    expect(titles()).toEqual(['Lua']);
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Ver músicas de Skank"]')!.click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(new URLSearchParams(window.location.search).get('categories')).toBeNull();
     expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
 
     const brandLink = container.querySelector<HTMLAnchorElement>('a[aria-label="PeekMosaic, início"]')!;

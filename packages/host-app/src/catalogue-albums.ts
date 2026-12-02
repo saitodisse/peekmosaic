@@ -25,6 +25,6 @@ export function catalogueAlbumOptions(results: readonly SearchResultRow[]) {
       albums.set(album.id, { title: album.title, song: result.name });
     }
   }
-  return [...albums].map(([id, { title, song }]) => ({ id, label: title ?? `Capa sem título · ${song}` }))
+  return [...albums].map(([id, { title, song }]) => ({ id, label: title ?? song }))
     .sort((a, b) => Number(a.id.startsWith('cover:')) - Number(b.id.startsWith('cover:')) || compare(a.label, b.label));
 }

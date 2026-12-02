@@ -10,7 +10,8 @@ export default async function handler(req, res) {
   const baseUrl = `https://${req.headers.host}/chord-catalog/`;
   const options = { lang: url.searchParams.get('lang') ?? undefined };
   const rawLimit = url.searchParams.get('limit');
-  const page = { ...(rawLimit === null ? {} : { limit: Number(rawLimit) }), ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor') } : {}), ...options };
+  const categories = url.searchParams.getAll('category');
+  const page = { ...(rawLimit === null ? {} : { limit: Number(rawLimit) }), ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor') } : {}), ...options, ...(categories.length ? { categories } : {}) };
   if (rawLimit !== null && (!Number.isSafeInteger(page.limit) || page.limit < 1)) return res.status(400).json({ error: 'Invalid limit parameter' });
   try {
     let match = path.match(/^\/(catalog|search)\/([^/]+)\/([^/]+)\.json$/);

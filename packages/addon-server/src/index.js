@@ -41,7 +41,8 @@ function pageRequest(searchParams) {
   const rawLimit = searchParams.get('limit');
   const cursor = searchParams.get('cursor') ?? undefined;
   const lang = searchParams.get('lang') ?? undefined;
-  if (rawLimit === null && cursor === undefined && lang === undefined) return undefined;
+  const categories = searchParams.getAll('category');
+  if (rawLimit === null && cursor === undefined && lang === undefined && categories.length === 0) return undefined;
 
   let limit;
   if (rawLimit !== null) {
@@ -52,6 +53,7 @@ function pageRequest(searchParams) {
     ...(limit === undefined ? {} : { limit }),
     ...(cursor === undefined ? {} : { cursor }),
     ...(lang === undefined ? {} : { lang }),
+    ...(categories.length ? { categories } : {}),
   };
 }
 
@@ -74,8 +76,8 @@ function pageRequest(searchParams) {
  * @param {number} options.port HTTP port.
  * @param {Record<string, { body: Uint8Array, contentType: string, cacheControl?: string }>} [options.assets] Public static files keyed by URL path.
  * @param {{
- *   catalog(type: string, catalogId: string, page?: { limit?: number, cursor?: string, lang?: string }): Promise<{ metas: unknown[], pagination?: { limit: number, total?: number, next?: string } }>,
- *   search(type: string, query: string, page?: { limit?: number, cursor?: string, lang?: string }): Promise<{ metas: unknown[], pagination?: { limit: number, total?: number, next?: string } }>,
+ *   catalog(type: string, catalogId: string, page?: { limit?: number, cursor?: string, lang?: string, categories?: string[] }): Promise<{ metas: unknown[], categories?: string[], pagination?: { limit: number, total?: number, next?: string } }>,
+ *   search(type: string, query: string, page?: { limit?: number, cursor?: string, lang?: string, categories?: string[] }): Promise<{ metas: unknown[], categories?: string[], pagination?: { limit: number, total?: number, next?: string } }>,
  *   text(type: string, id: string, options?: { lang?: string }): Promise<{ texts: unknown[] }>,
  *   content(type: string, id: string, options?: { lang?: string }): Promise<string>,
  *   contentJson?(type: string, id: string, options?: { lang?: string }): Promise<unknown | { body: unknown, headers?: Record<string, string> }>,

@@ -1,4 +1,4 @@
-import { findChart, listCatalog, maximumChartViews, paginate, searchCharts } from './catalog.js';
+import { categorizeListing, findChart, listCatalog, maximumChartViews, paginate, searchCharts } from './catalog.js';
 import { CHART_TYPE, artistPortraitUrl, contentPath, toContentJson, toMeta, toTextOption } from './payloads.js';
 
 /** Default dependencies; tests replace them without touching the network. */
@@ -30,16 +30,18 @@ function assertChart(charts, id) {
 export async function catalog(type, catalogId, page, dependencies) {
   const { charts, baseUrl } = withDefaults(dependencies);
   if (type !== CHART_TYPE) return { metas: [] };
-  const { items, pagination } = paginate(listCatalog(charts, catalogId), page);
-  return { metas: items.map((chart) => toMeta(chart, baseUrl)), pagination };
+  const listing = categorizeListing(listCatalog(charts, catalogId), page?.categories);
+  const { items, pagination } = paginate(listing.items, page);
+  return { metas: items.map((chart) => toMeta(chart, baseUrl)), pagination, categories: listing.categories };
 }
 
 /** `GET /search/chart/<query>.json` */
 export async function search(type, query, page, dependencies) {
   const { charts, baseUrl } = withDefaults(dependencies);
   if (type !== CHART_TYPE) return { metas: [] };
-  const { items, pagination } = paginate(searchCharts(charts, query), page);
-  return { metas: items.map((chart) => toMeta(chart, baseUrl)), pagination };
+  const listing = categorizeListing(searchCharts(charts, query), page?.categories);
+  const { items, pagination } = paginate(listing.items, page);
+  return { metas: items.map((chart) => toMeta(chart, baseUrl)), pagination, categories: listing.categories };
 }
 
 /** `GET /text/chart/<id>.json` */

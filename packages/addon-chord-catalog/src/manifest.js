@@ -70,6 +70,7 @@ const chartMetaSchema = object('One chart normalized for the host table.', 'publ
 const metasResponse = (description) => payload(description, object(description, 'public', {
   metas: array('Rows found.', 'public', chartMetaSchema),
   pagination: paginationSchema,
+  categories: array('Categories in the result set before category filtering.', 'public', string('Category label.')),
 }, ['metas']));
 
 const voicingSchema = object('One chord shape.', 'public', {
@@ -217,7 +218,7 @@ const trafficEntrySchema = object('One HTTP exchange observed by the server.', '
 export const manifest = defineAddonManifest({
   entrypoint: './bundle.js',
   id: 'chord-catalog',
-  version: '1.8.0',
+  version: '1.9.0',
   name: 'Chord Chart Catalogue',
   description: 'Lists, searches and imports chord charts, including locally decrypted private archives.',
   author: 'AC Team',
@@ -321,13 +322,14 @@ export const manifest = defineAddonManifest({
         id: 'catalog',
         direction: 'incoming',
         method: 'GET',
-        path: '/catalog/{type}/{catalogId}.json?limit={limit}&cursor={cursor}',
+        path: '/catalog/{type}/{catalogId}.json?limit={limit}&cursor={cursor}&category={category}',
         purpose: 'Lists one named view of the catalogue, ordered by recency, visits, difficulty, or title.',
         resource: 'catalog',
         receives: incoming('Parameters the host sends to list a catalogue view.', {
           type: string('Type requested by the host.'),
           catalogId: string('Catalogue view: recent, popular, beginner, or alphabetical.'),
           ...pageFields,
+          category: array('Repeated query parameter. Matches any selected category before pagination.', 'public', string('Category label.')),
         }, ['type', 'catalogId']),
         returns: metasResponse('Rows of the requested view and its pagination.'),
       },
@@ -335,13 +337,14 @@ export const manifest = defineAddonManifest({
         id: 'search',
         direction: 'incoming',
         method: 'GET',
-        path: '/search/{type}/{query}.json?limit={limit}&cursor={cursor}',
+        path: '/search/{type}/{query}.json?limit={limit}&cursor={cursor}&category={category}',
         purpose: 'Searches charts by title, artist, composer, key, tag, chord symbol, or lyric word.',
         resource: 'search',
         receives: incoming('Parameters the host sends to search charts.', {
           type: string('Type requested by the host.'),
           query: string('Term entered by the person.', 'personal'),
           ...pageFields,
+          category: array('Repeated query parameter. Matches any selected category before pagination.', 'public', string('Category label.')),
         }, ['type', 'query']),
         returns: metasResponse('Rows that matched every term of the query.'),
       },

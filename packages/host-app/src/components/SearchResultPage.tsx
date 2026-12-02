@@ -192,7 +192,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const artistImage = (musicalWork && typeof musicalWork === 'object' && 'artistImage' in musicalWork
     ? httpUrl(musicalWork.artistImage) : undefined) ?? httpUrl(artistField?.image);
   const artistName = (musicalWork && typeof musicalWork === 'object' && 'artistName' in musicalWork
-    ? plainTextValue(musicalWork.artistName) : undefined) ?? artistField?.value;
+    ? plainTextValue(musicalWork.artistName) : undefined) ?? plainTextValue(artistField?.value);
   const artistPortrait = artistImage && (
     <img className="host-reading-artist-portrait" key={artistImage} src={artistImage}
       alt={artistName ? `Retrato de ${artistName}` : 'Retrato do artista'} width={192} height={192}
@@ -387,6 +387,13 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     : null;
   const title = plainTextValue(data?.displaytitle) ?? plainTextValue(data?.title) ?? plainTextValue(data?.id) ?? result?.name ?? 'Article';
   const renderedTitle = (editing ? editorView?.title : undefined) ?? renderedView?.title ?? result?.name ?? title;
+  const readingHeading = artistName && artistName !== 'Unknown artist' && onArtistSearch ? (
+    <>
+      {renderedTitle.endsWith(` — ${artistName}`) ? renderedTitle.slice(0, -artistName.length) : `${renderedTitle} — `}
+      <button type="button" className="host-reading-artist-link" aria-label={`Ver músicas de ${artistName}`}
+        onClick={() => onArtistSearch(artistName)}>{artistName}</button>
+    </>
+  ) : renderedTitle;
   const clipboard = editing ? undefined : renderedView?.clipboard;
   const debugUrl = useMemo(() => {
     if (typeof originalText !== 'string') return undefined;
@@ -489,7 +496,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
         <div className="host-reading-status" aria-label="Reading settings">
           <div className="host-reading-status-identity">
             {artistPortrait}
-            <h1 className="host-reading-status-title">{renderedTitle}</h1>
+            <h1 className="host-reading-status-title">{readingHeading}</h1>
           </div>
           <div className="host-reading-status-controls">
             {Number.isFinite(responseFont) && responseFont > 0 && <span className="host-reading-status-item">
@@ -535,7 +542,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
         <article ref={renderedArticleRef} className={`host-article-card host-rendered-result${editing ? ' is-editing' : ''}`}>
           {!showReadingStatus && <header className="host-article-header host-rendered-header">
             {artistPortrait}
-            <h1>{renderedTitle}</h1>
+            <h1>{readingHeading}</h1>
           </header>}
           <aside className="host-reading-sidebar" aria-label="Detalhes e controles da cifra">
             <button type="button" className="host-reading-sidebar-toggle" aria-expanded={sidebarExpanded}

@@ -39,6 +39,22 @@ describe('catalog handler', () => {
     expect(payload.pagination).toEqual({ limit: 2, total: 3, next: '2' });
   });
 
+  it('filters on any selected category before paging and returns the available categories', async () => {
+    const charts = TEST_CHARTS.map((chart, index) => ({
+      ...chart, genre: { name: ['MPB', 'Samba', 'Rock'][index] },
+    }));
+    const page = { categories: ['mpb', 'Samba'], limit: 1 };
+    const first = await catalog('chart', 'alphabetical', page, { ...dependencies, charts });
+    expect(first.categories).toEqual(['MPB', 'Rock', 'Samba']);
+    expect(first.pagination).toEqual({ limit: 1, total: 2, next: '1' });
+    const second = await catalog('chart', 'alphabetical', { ...page, cursor: first.pagination.next }, { ...dependencies, charts });
+    const categories = [first, second].map(({ metas }) => metas[0].displayFields.find(({ id }) => id === 'category').value);
+    expect(categories.sort()).toEqual(['MPB', 'Samba']);
+    const empty = await search('chart', 'test artist', { categories: ['Unavailable'] }, { ...dependencies, charts });
+    expect(empty.metas).toEqual([]);
+    expect(empty.categories).toEqual(['MPB', 'Rock', 'Samba']);
+  });
+
   it('returns nothing for an unknown type', async () => {
     expect(await catalog('movie', 'recent', {}, dependencies)).toEqual({ metas: [] });
   });

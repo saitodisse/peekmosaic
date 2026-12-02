@@ -68,6 +68,7 @@ export interface SearchCollection {
   errors: SearchProviderError[];
   providerCount: number;
   pagination: SearchPagination;
+  categories?: string[];
 }
 
 export interface SearchLimits {
@@ -78,10 +79,14 @@ export interface SearchLanguages {
   [manifestUrl: string]: string | undefined;
 }
 
+interface CataloguePageRequest extends TextPageRequest {
+  categories?: readonly string[];
+}
+
 export interface SearchClient {
-  search(baseUrl: string, type: string, query: string, page?: TextPageRequest): Promise<TextSearchPayload>;
+  search(baseUrl: string, type: string, query: string, page?: CataloguePageRequest): Promise<TextSearchPayload>;
   /** Reads one page of a catalogue the add-on declares. */
-  catalog?(baseUrl: string, type: string, catalogId: string, page?: TextPageRequest): Promise<TextSearchPayload>;
+  catalog?(baseUrl: string, type: string, catalogId: string, page?: CataloguePageRequest): Promise<TextSearchPayload>;
 }
 
 const TYPE_EMOJIS: Record<string, string> = {
@@ -332,6 +337,7 @@ export function createFetchSearchClient(fetchFn: typeof fetch = fetch): SearchCl
       if (page?.limit !== undefined) params.set('limit', String(page.limit));
       if (page?.cursor) params.set('cursor', page.cursor);
       if (page?.lang) params.set('lang', page.lang);
+      for (const category of page?.categories ?? []) params.append('category', category);
       const queryString = params.toString();
       return (await fetchJson(queryString ? `${url}?${queryString}` : url, fetchFn)) as TextSearchPayload;
     },
@@ -341,6 +347,7 @@ export function createFetchSearchClient(fetchFn: typeof fetch = fetch): SearchCl
       if (page?.limit !== undefined) params.set('limit', String(page.limit));
       if (page?.cursor) params.set('cursor', page.cursor);
       if (page?.lang) params.set('lang', page.lang);
+      for (const category of page?.categories ?? []) params.append('category', category);
       const queryString = params.toString();
       return (await fetchJson(queryString ? `${url}?${queryString}` : url, fetchFn)) as TextSearchPayload;
     },
@@ -516,7 +523,7 @@ function normalizeMeta(
   };
 }
 
-function assertSearchPayload(value: unknown): { metas: ExtendedTextMeta[]; pagination?: TextPagination } {
+function assertSearchPayload(value: unknown): { metas: ExtendedTextMeta[]; pagination?: TextPagination; categories?: string[] } {
   if (!value || typeof value !== 'object' || !Array.isArray((value as { metas?: unknown }).metas)) {
     throw new Error('Invalid search response: expected a metas list');
   }
@@ -528,7 +535,11 @@ function assertSearchPayload(value: unknown): { metas: ExtendedTextMeta[]; pagin
     if (page.total !== undefined && (typeof page.total !== 'number' || !Number.isSafeInteger(page.total) || page.total < 0)) throw new Error('Invalid search response: pagination.total');
     if (page.next !== undefined && typeof page.next !== 'string') throw new Error('Invalid search response: pagination.next');
   }
-  return value as { metas: ExtendedTextMeta[]; pagination?: TextPagination };
+  const payload = value as { metas: ExtendedTextMeta[]; pagination?: TextPagination; categories?: unknown };
+  const categories = Array.isArray(payload.categories)
+    ? payload.categories.filter((category): category is string => typeof category === 'string' && !!category.trim()).map((category) => category.trim())
+    : undefined;
+  return { metas: payload.metas, pagination: payload.pagination, categories };
 }
 
 function paginationKey(manifestUrl: string, type: string): string {
@@ -544,6 +555,7 @@ export async function searchActiveAddons(
   client: SearchClient = createFetchSearchClient(),
   previousPagination: SearchPagination = {},
   languages: SearchLanguages = {},
+  categories: readonly string[] = [],
 ): Promise<SearchCollection> {
   const providers = addons.filter((addon) => isSearchableAddon(addon, disabledManifestUrls));
   const outcomes = await Promise.all(providers.map(async (addon) => {
@@ -560,18 +572,20 @@ export async function searchActiveAddons(
         const previous = previousPagination[key];
         const loaded = previous?.loaded ?? 0;
         if (previous && !previous.next) {
-          return { type, key, metas: [], previous, pagination: undefined, skipped: true };
+          return { type, key, metas: [], previous, pagination: undefined, skipped: true as const };
         }
         const payload = assertSearchPayload(await client.search(baseUrl, type, query, {
           limit: pageLimit,
           ...(previous?.next ? { cursor: previous.next } : {}),
           ...(language ? { lang: language } : {}),
+          ...(categories.length ? { categories } : {}),
         }));
-        return { type, key, metas: payload.metas, pagination: payload.pagination, skipped: false };
+        return { type, key, ...payload, skipped: false as const };
       }),
     );
     const rows: SearchResultRow[] = [];
     const failures: SearchProviderError[] = [];
+    const availableCategories: string[] = [];
     const pagination: SearchPagination = {};
     typeOutcomes.forEach((outcome, index) => {
       const failedType = types[index];
@@ -591,6 +605,7 @@ export async function searchActiveAddons(
         if (outcome.value.previous) pagination[outcome.value.key] = outcome.value.previous;
         return;
       }
+      availableCategories.push(...(outcome.value.categories ?? []));
       const beforeRows = rows.length;
       for (const meta of outcome.value.metas) {
         const row = normalizeMeta(meta, addon, outcome.value.type, baseUrl, language);
@@ -605,15 +620,17 @@ export async function searchActiveAddons(
         ...(next ? { next } : {}),
       };
     });
-    return { rows: rows.slice(0, pageLimit), failures, pagination };
+    return { rows: rows.slice(0, pageLimit), failures, pagination, categories: availableCategories };
   }));
 
   const pagination = Object.assign({}, ...outcomes.map((outcome) => outcome.pagination));
+  const availableCategories = outcomes.flatMap((outcome) => outcome.categories ?? []);
   return {
     results: outcomes.flatMap((outcome) => outcome.rows),
     errors: outcomes.flatMap((outcome) => outcome.failures),
     providerCount: providers.length,
     pagination,
+    ...(availableCategories.length ? { categories: availableCategories } : {}),
   };
 }
 
@@ -631,6 +648,7 @@ export async function browseActiveAddons(
   client: SearchClient = createFetchSearchClient(),
   previousPagination: SearchPagination = {},
   languages: SearchLanguages = {},
+  categories: readonly string[] = [],
 ): Promise<SearchCollection> {
   const providers = addons.filter((addon) => isBrowsableAddon(addon, disabledManifestUrls));
   const outcomes = await Promise.all(providers.map(async (addon) => {
@@ -657,6 +675,7 @@ export async function browseActiveAddons(
         limit: pageLimit,
         ...(previous?.next ? { cursor: previous.next } : {}),
         ...(language ? { lang: language } : {}),
+        ...(categories.length ? { categories } : {}),
       }));
       const rows = payload.metas
         .map((meta) => normalizeMeta(meta, addon, catalog.type, baseUrl, language))
@@ -666,6 +685,7 @@ export async function browseActiveAddons(
       return {
         rows,
         failures: [] as SearchProviderError[],
+        categories: payload.categories,
         pagination: {
           [key]: {
             loaded: loaded + rows.length,
@@ -684,11 +704,13 @@ export async function browseActiveAddons(
   }));
 
   const pagination = Object.assign({}, ...outcomes.map((outcome) => outcome.pagination));
+  const availableCategories = outcomes.flatMap((outcome) => outcome.categories ?? []);
   return {
     results: outcomes.flatMap((outcome) => outcome.rows),
     errors: outcomes.flatMap((outcome) => outcome.failures),
     providerCount: providers.length,
     pagination,
+    ...(availableCategories.length ? { categories: availableCategories } : {}),
   };
 }
 
@@ -701,6 +723,7 @@ export async function browsePage(
   client: SearchClient = createFetchSearchClient(),
   cachedPages: Map<number, SearchCollection> = new Map(),
   languages: SearchLanguages = {},
+  categories: readonly string[] = [],
 ): Promise<SearchPageLoadResult> {
   const targetPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
   let previousPagination: SearchPagination = {};
@@ -709,7 +732,7 @@ export async function browsePage(
 
   for (let currentPage = 1; currentPage <= targetPage; currentPage += 1) {
     const cached = cachedPages.get(currentPage);
-    collection = cached ?? await browseActiveAddons(addons, disabledManifestUrls, limits, client, previousPagination, languages);
+    collection = cached ?? await browseActiveAddons(addons, disabledManifestUrls, limits, client, previousPagination, languages, categories);
     if (!cached) cachedPages.set(currentPage, collection);
     previousPagination = collection.pagination;
     reachedPage = currentPage;
@@ -734,6 +757,7 @@ export async function searchPage(
   client: SearchClient = createFetchSearchClient(),
   cachedPages: Map<number, SearchCollection> = new Map(),
   languages: SearchLanguages = {},
+  categories: readonly string[] = [],
 ): Promise<SearchPageLoadResult> {
   const targetPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
   let previousPagination: SearchPagination = {};
@@ -750,6 +774,7 @@ export async function searchPage(
       client,
       previousPagination,
       languages,
+      categories,
     );
     if (!cached) cachedPages.set(currentPage, collection);
     previousPagination = collection.pagination;

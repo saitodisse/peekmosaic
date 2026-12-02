@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { getInteractionContractFingerprint, validateManifest } from '@addons-poc/protocol';
 import type { AddonInstance, AddonManifest, AddonModule, AddonStateStore } from '@addons-poc/protocol';
-import { parseAsInteger, parseAsNumberLiteral, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { parseAsArrayOf, parseAsInteger, parseAsNumberLiteral, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { createResourceFetch } from './runtime/resource-client';
 import { retainInstalledAddons } from './offline';
 import { ServiceRegistry } from './runtime/registry';
@@ -19,6 +19,7 @@ import { CONTENT_EDITOR_SERVICE, type ContentEditorProvider } from './content-ed
 import { SearchResultsTable } from './components/SearchResultsTable';
 import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { catalogueAlbumOptions, filterCatalogueAlbum } from './catalogue-albums';
+import { catalogueCategories, catalogueCategory, categoryKey } from './catalogue-categories';
 import { FavoritesPage } from './components/FavoritesPage';
 import { FAVORITE_CHARTS_SERVICE, listFavoriteChartUrls } from './favorites-store';
 import { ArtistRecommendations } from './components/ArtistRecommendations';
@@ -39,6 +40,7 @@ const SEARCH_URL_PARAMS = {
   q: parseAsString.withDefault(''),
   artist: parseAsString.withDefault(''),
   album: parseAsString.withDefault(''),
+  categories: parseAsArrayOf(parseAsString).withDefault([]),
   ranking: parseAsStringLiteral(artistRankings),
   page: parseAsInteger.withDefault(1),
   size: parseAsNumberLiteral(SEARCH_PAGE_SIZES),
@@ -198,7 +200,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const [pendingContractUrls, setPendingContractUrls] = useState<string[]>([]);
   const [searchLimits, setSearchLimits] = useState<Record<string, SearchLimitValue>>({});
   const [searchLanguages, setSearchLanguages] = useState<SearchLanguages>({});
-  const [{ q: searchUrlQuery, artist: searchUrlArtist, album: searchUrlAlbum, ranking: searchUrlRanking, page: searchUrlPage, size: searchUrlSize, edit }, setSearchUrl] =
+  const [{ q: searchUrlQuery, artist: searchUrlArtist, album: searchUrlAlbum, categories: selectedCategories, ranking: searchUrlRanking, page: searchUrlPage, size: searchUrlSize, edit }, setSearchUrl] =
     useQueryStates(SEARCH_URL_PARAMS, { history: 'push' });
   const [savedSearchPageSize, setSavedSearchPageSize] = useState(readSearchPageSize);
   const artistRanking = searchUrlArtist.trim() ? searchUrlRanking : null;
@@ -218,9 +220,12 @@ export function App({ importAddonModule }: AppProps = {}) {
   openingQueryRef.current = searchUrlQuery;
   const openingArtistRef = useRef(searchUrlArtist);
   openingArtistRef.current = searchUrlArtist;
+  const openingCategoriesRef = useRef(selectedCategories);
+  openingCategoriesRef.current = selectedCategories;
   const skipSearchRestoreRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResultRow[]>([]);
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
   const [searchErrors, setSearchErrors] = useState<SearchProviderError[]>([]);
   const [searchProviderCount, setSearchProviderCount] = useState(0);
   const [searchPagination, setSearchPagination] = useState<SearchPagination>({});
@@ -237,7 +242,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);
   const searchPagesRef = useRef(new Map<string, Map<number, SearchCollection>>());
   /** Pages of the catalogue listing, used while the search field is empty. */
-  const browsePagesRef = useRef(new Map<number, SearchCollection>());
+  const browsePagesRef = useRef(new Map<string, Map<number, SearchCollection>>());
   const [browsing, setBrowsing] = useState(false);
   const addonLifecycleRef = useRef(0);
   const resourceAddonsRef = useRef(addons);
@@ -465,7 +470,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       setSearchStateReady(true);
       return;
     }
-    if (skipSearchRestoreRef.current || openingQueryRef.current.trim() || openingArtistRef.current.trim()) {
+    if (skipSearchRestoreRef.current || openingQueryRef.current.trim() || openingArtistRef.current.trim() || openingCategoriesRef.current.length) {
       hydratedStateStoreRef.current = activeStateStoreKey;
       setSearchInput(openingQueryRef.current);
       setSearchStateReady(true);
@@ -524,7 +529,7 @@ export function App({ importAddonModule }: AppProps = {}) {
 
   const clearSearch = useCallback(() => {
     clearSearchView();
-    void setSearchUrl({ q: null, artist: null, album: null, ranking: null, page: null });
+    void setSearchUrl({ q: null, artist: null, album: null, categories: null, ranking: null, page: null });
     setSearchRefreshKey((key) => key + 1);
   }, [clearSearchView, setSearchUrl]);
 
@@ -561,48 +566,58 @@ export function App({ importAddonModule }: AppProps = {}) {
   };
 
   const loadSearchPage = useCallback((query: string, page: number) => {
-    let cachedPages = searchPagesRef.current.get(query);
+    const key = JSON.stringify([query, selectedCategories]);
+    let cachedPages = searchPagesRef.current.get(key);
     if (!cachedPages) {
       cachedPages = new Map<number, SearchCollection>();
-      searchPagesRef.current.set(query, cachedPages);
+      searchPagesRef.current.set(key, cachedPages);
     }
-    return searchPage(addons, disabledAddonUrls, query, page, searchLimits, httpTextClient, cachedPages, searchLanguages);
-  }, [addons, disabledAddonUrls, httpTextClient, searchLanguages, searchLimits]);
+    return searchPage(addons, disabledAddonUrls, query, page, searchLimits, httpTextClient, cachedPages, searchLanguages, selectedCategories);
+  }, [addons, disabledAddonUrls, httpTextClient, searchLanguages, searchLimits, selectedCategories]);
 
-  const loadBrowsePage = useCallback((page: number) => browsePage(
-    addons,
-    disabledAddonUrls,
-    page,
-    searchLimits,
-    httpTextClient,
-    browsePagesRef.current,
-    searchLanguages,
-  ), [addons, disabledAddonUrls, httpTextClient, searchLanguages, searchLimits]);
+  const loadBrowsePage = useCallback((page: number) => {
+    const key = JSON.stringify(selectedCategories);
+    let cachedPages = browsePagesRef.current.get(key);
+    if (!cachedPages) {
+      cachedPages = new Map<number, SearchCollection>();
+      browsePagesRef.current.set(key, cachedPages);
+    }
+    return browsePage(addons, disabledAddonUrls, page, searchLimits, httpTextClient, cachedPages, searchLanguages, selectedCategories);
+  }, [addons, disabledAddonUrls, httpTextClient, searchLanguages, searchLimits, selectedCategories]);
 
   const collectDisplayPage = useCallback(async (query: string, displayPage: number, pageSize: number, artistFilter: string) => {
     const requiredCount = displayPage * pageSize;
     const results: SearchResultRow[] = [];
     const errors = new Map<string, SearchProviderError>();
+    const available = new Set<string>();
+    const categoryKeys = new Set(selectedCategories.map(categoryKey).filter(Boolean));
     let providerCount = 0;
     let pagination: SearchPagination = {};
     let sourcePage = 1;
-    const maxSourcePages = artistFilter ? Number.MAX_SAFE_INTEGER : requiredCount + 25;
+    let stalled = false;
+    const maxSourcePages = artistFilter || categoryKeys.size ? Number.MAX_SAFE_INTEGER : requiredCount + 25;
 
     while (sourcePage <= maxSourcePages) {
       const loaded = query ? await loadSearchPage(query, sourcePage) : await loadBrowsePage(sourcePage);
       if (loaded.page < sourcePage) break;
-      results.push(...(artistFilter
-        ? loaded.collection.results.filter((result) => matchesArtist(result, artistFilter))
-        : loaded.collection.results));
+      for (const category of loaded.collection.categories ?? []) available.add(category);
+      for (const result of loaded.collection.results) {
+        if (artistFilter && !matchesArtist(result, artistFilter)) continue;
+        const category = catalogueCategory(result);
+        if (category) available.add(category);
+        if (!categoryKeys.size || categoryKeys.has(categoryKey(category))) results.push(result);
+      }
       for (const error of loaded.collection.errors) errors.set(`${error.addonName}:${error.message}`, error);
       providerCount = loaded.collection.providerCount;
-      pagination = loaded.collection.pagination;
+      const nextPagination = loaded.collection.pagination;
+      stalled = loaded.collection.errors.length > 0 && JSON.stringify(nextPagination) === JSON.stringify(pagination);
+      pagination = nextPagination;
 
-      if ((!artistFilter && results.length >= requiredCount) || !hasNextSearchPage(pagination)) break;
+      if (stalled || (!artistFilter && results.length >= requiredCount) || !hasNextSearchPage(pagination)) break;
       sourcePage = loaded.page + 1;
     }
 
-    if (sourcePage > maxSourcePages && hasNextSearchPage(pagination)) {
+    if ((stalled || sourcePage > maxSourcePages) && hasNextSearchPage(pagination)) {
       pagination = Object.fromEntries(Object.entries(pagination).map(([key, state]) => [key, {
         loaded: state.loaded,
         ...(state.total === undefined ? {} : { total: state.total }),
@@ -618,9 +633,9 @@ export function App({ importAddonModule }: AppProps = {}) {
 
     return {
       page: Math.min(displayPage, Math.max(1, Math.ceil(results.length / pageSize))),
-      collection: { results, errors: [...errors.values()], providerCount, pagination },
+      collection: { results, errors: [...errors.values()], providerCount, pagination, categories: catalogueCategories(available) },
     };
-  }, [loadBrowsePage, loadSearchPage, orderedProvider]);
+  }, [loadBrowsePage, loadSearchPage, orderedProvider, selectedCategories]);
 
   const loadDisplayPage = useMemo(() => {
     const pages = new Map<string, ReturnType<typeof collectDisplayPage>>();
@@ -648,7 +663,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     }
     const artistFilter = searchUrlArtist.trim();
     const query = searchUrlQuery.trim() || artistFilter;
-    const listKey = `${query ? `search:${query}` : 'browse'}${artistFilter ? `:artist:${artistFilter}` : ''}`;
+    const listKey = JSON.stringify([query, artistFilter, selectedCategories]);
     const changedList = loadedListKeyRef.current !== listKey;
     loadedListKeyRef.current = listKey;
     setBrowsing(!query);
@@ -665,6 +680,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       .then(({ page, collection }) => {
         if (requestId !== searchRequestRef.current) return;
         setSearchResults(collection.results);
+        setAvailableCategories(collection.categories ?? []);
         setSearchErrors(collection.errors);
         setSearchProviderCount(collection.providerCount);
         setSearchPagination(collection.pagination);
@@ -687,6 +703,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       .catch((error) => {
         if (requestId !== searchRequestRef.current) return;
         setSearchResults([]);
+        setAvailableCategories([]);
         setSearchErrors([{ addonName: 'Host', message: (error as Error).message || (query ? 'The search could not be completed.' : 'The listing could not be completed.') }]);
         setSearchProviderCount(0);
         setSearchPagination({});
@@ -694,7 +711,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       .finally(() => {
         if (requestId === searchRequestRef.current) setSearching(false);
       });
-  }, [albumFilter, artistRanking, currentSearchPage, currentSearchPageSize, installationsReady, loadDisplayPage, searchRefreshKey, searchStateReady, searchUrlArtist, searchUrlQuery, setSearchUrl]);
+  }, [albumFilter, artistRanking, currentSearchPage, currentSearchPageSize, installationsReady, loadDisplayPage, searchRefreshKey, searchStateReady, searchUrlArtist, searchUrlQuery, selectedCategories, setSearchUrl]);
 
   const albums = useMemo(() => searchUrlArtist.trim() ? catalogueAlbumOptions(searchResults) : [], [searchResults, searchUrlArtist]);
   const matchingSearchResults = useMemo(() => filterCatalogueAlbum(searchResults, albumFilter), [searchResults, albumFilter]);
@@ -750,15 +767,22 @@ export function App({ importAddonModule }: AppProps = {}) {
       clearSearch();
       return;
     }
-    searchPagesRef.current.delete(query);
+    searchPagesRef.current.delete(JSON.stringify([query, artistFilter ? [] : selectedCategories]));
     setSearchRefreshKey((key) => key + 1);
     setSearchResults([]);
     setSearchErrors([]);
     setSearchPagination({});
     // Changing the hash can reset the queued query update.
-    void setSearchUrl({ q: artistFilter ? null : query, artist: artistFilter || null, album: null, ranking: null, page: 1 })
+    void setSearchUrl({
+      q: artistFilter ? null : query,
+      artist: artistFilter || null,
+      album: null,
+      ...(artistFilter ? { categories: null } : {}),
+      ranking: null,
+      page: 1,
+    })
       .then(() => navigate(ROUTES.home));
-  }, [clearSearch, setSearchUrl]);
+  }, [clearSearch, selectedCategories, setSearchUrl]);
 
   const showArtistRanking = (ranking: ArtistRanking | null) => {
     void setSearchUrl({ ranking, page: 1 });
@@ -1099,6 +1123,9 @@ export function App({ importAddonModule }: AppProps = {}) {
             artistFilter={searchUrlArtist}
             albumFilter={albumFilter}
             albums={albums}
+            categories={availableCategories}
+            selectedCategories={selectedCategories}
+            onCategoriesChange={(categories) => { void setSearchUrl({ categories, page: 1 }); }}
             onAlbumChange={(album) => { void setSearchUrl({ album: album || null, page: 1 }); }}
             browsing={browsing}
             results={visibleSearchResults}

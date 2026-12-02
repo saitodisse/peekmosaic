@@ -105,12 +105,30 @@ export function searchCharts(charts, query) {
     .map((entry) => entry.chart);
 }
 
+export function chartCategory(chart) {
+  const genre = typeof chart.genre === 'string' ? chart.genre : chart.genre?.name;
+  return typeof genre === 'string' ? genre.trim() : '';
+}
+
+/** Keeps the category choices available even when the selected filters return no rows. */
+export function categorizeListing(items, selected = [], chartOf = (item) => item) {
+  const labels = new Map();
+  const selectedKeys = new Set(selected.map(normalizeText).filter(Boolean));
+  const filtered = selectedKeys.size ? [] : items;
+  for (const item of items) {
+    const label = chartCategory(chartOf(item));
+    const key = normalizeText(label);
+    if (key && !labels.has(key)) labels.set(key, label);
+    if (selectedKeys.has(key)) filtered.push(item);
+  }
+  return { items: filtered, categories: [...labels.values()].sort((a, b) => a.localeCompare(b, 'pt-BR')) };
+}
+
 /** Builds the small in-memory search cache used by the browser catalogue. */
 export function createMetadataSearchEntry(chart) {
   const artist = chart.artist;
-  const genre = typeof chart.genre === 'string'
-    ? chart.genre
-    : chart.genre?.name ?? chart.tags?.join(' ') ?? '';
+  const category = chartCategory(chart);
+  const genre = category || chart.tags?.join(' ') || '';
   const version = chartVersionRecord(chart);
   return {
     ...(version ? { version } : {}),
@@ -120,7 +138,7 @@ export function createMetadataSearchEntry(chart) {
     genre,
     statistics: chart.statistics,
     chart: {
-      id: chart.id, title: chart.title, album: chart.album,
+      id: chart.id, title: chart.title, album: chart.album, genre: category,
       artist: artist ? { name: artist.name, slug: artist.slug, image: artist.image } : undefined,
       key: chart.key, capo: chart.capo, tempo: chart.tempo,
       ...(chart.imageUrl ? { imageUrl: chart.imageUrl, sourceId: chart.sourceId } : {}),

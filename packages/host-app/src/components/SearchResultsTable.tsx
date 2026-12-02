@@ -3,6 +3,7 @@ import { truncateDescription } from '../search';
 import type { SearchOrderOption, SearchProviderError, SearchResultRow } from '../search';
 import { href, navigate, resultRoute } from '../router';
 import { catalogueAlbum } from '../catalogue-albums';
+import { catalogueCategories, catalogueCategory, categoryKey } from '../catalogue-categories';
 import { CatalogArtist, CatalogArtwork, CatalogCard, CatalogCards, CatalogSong } from './CatalogCards';
 
 const LAYOUT_STORAGE_KEY = 'addons:state:host:catalogue-layout:v1';
@@ -25,6 +26,9 @@ interface SearchResultsTableProps {
   albumFilter: string;
   albums: readonly { id: string; label: string }[];
   onAlbumChange: (album: string) => void;
+  categories: readonly string[];
+  selectedCategories: readonly string[];
+  onCategoriesChange: (categories: string[]) => void;
   /** True while the table lists the catalogues instead of a search term. */
   browsing?: boolean;
   results: SearchResultRow[];
@@ -51,8 +55,9 @@ interface SearchResultsTableProps {
   focusResultUrl?: string | null;
   onResultFocused?: () => void;
 }
-export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
+export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, categories, selectedCategories, onCategoriesChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
   const [layout, setLayout] = useState(readLayout);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const resultRowsRef = useRef(new Map<number, HTMLElement>());
   const chooseLayout = (next: CatalogueLayout) => {
     setLayout(next);
@@ -73,15 +78,21 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     && result.displayFields.every((field, index) => field.id === proposedFields[index]?.id && field.label === proposedFields[index]?.label))
     ? [
       ...proposedFields.filter((field) => field.id === 'song'),
-      ...proposedFields.filter((field) => field.id !== 'album' && field.id !== 'song'),
+      ...proposedFields.filter((field) => !['album', 'song', 'category'].includes(field.id)),
     ]
     : undefined;
   const listsSomething = Boolean(query) || browsing;
   const emptyMessage = providerCount === 0
     ? 'Ative um complemento em Configurações para ver as músicas.'
     : albumFilter ? 'Nenhuma música corresponde ao filtro de álbum.'
-      : query ? 'Nenhum resultado encontrado.' : 'O catálogo está vazio.';
+      : selectedCategories.length ? 'Nenhuma música nas categorias selecionadas.'
+        : query ? 'Nenhum resultado encontrado.' : 'O catálogo está vazio.';
   const albumLabels = new Map(albums.map(({ id, label }) => [id, label]));
+  const categoryOptions = catalogueCategories([...categories, ...selectedCategories]);
+  const selectedCategoryKeys = new Set(selectedCategories.map(categoryKey));
+  const soloCategory = selectedCategoryKeys.size === 1
+    ? categoryOptions.find((category) => selectedCategoryKeys.has(categoryKey(category)))
+    : undefined;
 
   useEffect(() => {
     const first = firstRowOnPageChangeRef.current;
@@ -121,7 +132,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('.host-artist-sidebar')) return;
+      if (target?.closest('.host-artist-sidebar, .host-catalog-category-filter')) return;
       const searchField = target?.closest<HTMLInputElement>('#global-addon-search');
 
       if (event.key === 'Escape') {
@@ -249,17 +260,24 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     if (!versions) return null;
     return <strong className="host-catalog-versions">{versions} {versions === '1' ? 'versão' : 'versões'}</strong>;
   };
-  const renderAlbum = (result: SearchResultRow) => {
+  const renderSongDetails = (result: SearchResultRow) => {
     const album = catalogueAlbum(result);
-    if (!album) return null;
-    const text = album.title
-      ? `Álbum: ${album.title}${album.year ? ` (${album.year})` : ''}`
-      : albumLabels.get(album.id) ?? 'Capa sem título';
-    return <div className="host-catalog-detail">{text}</div>;
+    const category = catalogueCategory(result);
+    return <>
+      {category && <div className="host-catalog-detail host-catalog-category">
+        <button type="button" aria-label={`Filtrar apenas ${category}`} onClick={() => {
+          onCategoriesChange([category]);
+          headingRef.current?.focus();
+        }}>{category}</button>
+      </div>}
+      {album?.title && <div className="host-catalog-detail">
+        Álbum: {album.title}{album.year ? ` (${album.year})` : ''}
+      </div>}
+    </>;
   };
   const renderField = (result: SearchResultRow, id: string) => {
     if (id === 'name' || id === 'song') return <div className="host-catalog-song-cell"><CatalogArtwork result={result} />
-      <div>{renderTitle(result)}{renderAlbum(result)}{id === 'name' && <div className="host-catalog-detail">{result.sourceAddonName}</div>}</div>
+      <div>{renderTitle(result)}{renderSongDetails(result)}{id === 'name' && <div className="host-catalog-detail">{result.sourceAddonName}</div>}</div>
     </div>;
     if (id === 'artist') return renderArtist(result) ?? '—';
     if (id === 'versions') return renderVersions(result) ?? '—';
@@ -277,7 +295,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     ...(results.some((result) => fieldFor(result, 'versions')) ? [{ id: 'versions', label: 'Versões' }] : []),
     { id: 'description', label: 'Descrição' },
   ];
-  const title = query ? 'Resultados da busca' : layout === 'cards' ? 'Catálogo de músicas' : 'Catálogo';
+  const title = soloCategory ?? (query ? 'Resultados da busca' : layout === 'cards' ? 'Catálogo de músicas' : 'Catálogo');
   const showPagination = results.length > 0 || canGoPrevious || canGoNext;
   const catalogueCount = (
     <span role="status" className="host-catalog-count">
@@ -289,10 +307,10 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     <section className={`host-search-results is-${layout}`} lang="pt-BR" aria-label="Catálogo e resultados">
       {artistFilter ? (
         <div className="host-artist-catalog-heading">
-          <h2 className="host-artist-songs-title">Músicas</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="host-artist-songs-title">{soloCategory ?? 'Músicas'}</h2>
           {listsSomething && catalogueCount}
         </div>
-      ) : <h1>{title}</h1>}
+      ) : <h1 ref={headingRef} tabIndex={-1}>{title}</h1>}
       {query && !artistFilter && <p className="host-catalog-description">Busca por “{query}”</p>}
       {!query && layout === 'table' && browsing && <p className="host-catalog-description">
         Todas as músicas publicadas ({providerCount} {providerCount === 1 ? 'complemento ativo' : 'complementos ativos'}).
@@ -310,6 +328,34 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
                   {albums.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </label>
+            )}
+            {categoryOptions.length > 0 && (
+              <div className="host-catalog-category-controls">
+                <details className="host-catalog-category-filter">
+                  <summary>Categorias{soloCategory ? `: ${soloCategory}` : selectedCategories.length > 1 ? ` (${selectedCategories.length})` : ''}</summary>
+                  <div className="host-catalog-category-options" role="group" aria-label="Categorias musicais">
+                    {categoryOptions.map((category) => {
+                      const key = categoryKey(category);
+                      return (
+                        <label key={key}>
+                          <input type="checkbox" checked={selectedCategoryKeys.has(key)} onChange={(event) => {
+                            const next = event.target.checked ? [...selectedCategories, category]
+                              : selectedCategories.filter((selected) => categoryKey(selected) !== key);
+                            onCategoriesChange(next);
+                          }} />
+                          {category}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </details>
+                {selectedCategories.length > 0 && (
+                  <button type="button" className="host-catalog-clear-categories" onClick={() => {
+                    onCategoriesChange([]);
+                    headingRef.current?.focus({ preventScroll: true });
+                  }}>Limpar categorias</button>
+                )}
+              </div>
             )}
             {Boolean(searchOrderOptions?.length) && (
               <label className="host-search-page-size host-catalog-sort">
@@ -356,7 +402,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
               ref={(node) => trackRow(index, node)} aria-label={`Abrir ${result.name}`} aria-keyshortcuts="Enter"
               artwork={<CatalogArtwork result={result} />} song={renderTitle(result)} artist={renderArtist(result)}
               details={<>
-                {renderAlbum(result)}
+                {renderSongDetails(result)}
                 {!displayFields && result.description && <div className="host-catalog-detail">{truncateDescription(result.description)}</div>}
               </>}
               accessory={renderVersions(result)}

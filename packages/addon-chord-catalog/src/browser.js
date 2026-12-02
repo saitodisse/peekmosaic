@@ -3,7 +3,7 @@ import { manifest } from './manifest.js';
 import { ARTIST_EXPORT_ACTIONS, artistExport, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
 import { ARTIST_RELATIONS_FILE, MAX_ARTIST_RELATIONS_BYTES, parseArtistRelations } from './artist-relations.js';
 import { CATALOGS } from './data/catalogs.js';
-import { listCatalog, maximumChartViews, searchMetadataIndex, paginate } from './catalog.js';
+import { categorizeListing, listCatalog, maximumChartViews, searchMetadataIndex, paginate } from './catalog.js';
 import { artistPortraitUrl, chartAlbumCover, contentPath, toMeta, toContentJson, toTextOption } from './payloads-core.js';
 import { createLibraryStore } from './library-store.js';
 import { MAX_ARCHIVE_BYTES } from './zip-source.js';
@@ -63,7 +63,9 @@ async function prepareSearchIndex() {
     .then((entries) => {
       const artistPortraits = new Map();
       const artistAlbumCovers = new Map();
-      for (const { chart } of entries) {
+      for (const { chart, genre } of entries) {
+        // Older IndexedDB entries stored the genre alongside the compact chart.
+        chart.genre ??= genre;
         const slug = chart.artist?.slug;
         if (!slug || artistPortraits.has(slug)) continue;
         const portrait = artistPortraitUrl(chart, baseUrl);
@@ -235,21 +237,24 @@ export async function request({ url }) {
   if (resource === 'search' || resource === 'catalog') {
     const order = resource === 'search' || id === CATALOGS[0].id ? getSearchOrder() : '';
     const searchIndex = resource === 'search' ? await prepareSearchIndex() : undefined;
-    const cacheKey = JSON.stringify([resource, id, order]);
+    const categories = parsed.searchParams.getAll('category');
+    const cacheKey = JSON.stringify([resource, id, order, categories]);
     let matches = resultCache.get(cacheKey);
     if (!matches) {
-      matches = searchIndex ? searchMetadataIndex(searchIndex.entries, id, order) : listCatalog(charts, id, order);
+      matches = searchIndex
+        ? categorizeListing(searchMetadataIndex(searchIndex.entries, id, order), categories, (entry) => entry.chart)
+        : categorizeListing(listCatalog(charts, id, order), categories);
       if (resultCache.size >= 20) resultCache.delete(resultCache.keys().next().value);
       resultCache.set(cacheKey, matches);
     }
-    const { items, pagination } = paginate(matches, {
+    const { items, pagination } = paginate(matches.items, {
       limit: parsed.searchParams.get('limit') ? Number(parsed.searchParams.get('limit')) : undefined,
       cursor: parsed.searchParams.get('cursor') ?? undefined,
     });
     if (resource === 'search') {
-      body = JSON.stringify({ metas: items.map((entry) => toMeta(entry.chart, baseUrl, entry.versionCount)), pagination });
+      body = JSON.stringify({ metas: items.map((entry) => toMeta(entry.chart, baseUrl, entry.versionCount)), pagination, categories: matches.categories });
     } else {
-      body = JSON.stringify({ metas: items.map((chart) => toMeta(chart, baseUrl)), pagination });
+      body = JSON.stringify({ metas: items.map((chart) => toMeta(chart, baseUrl)), pagination, categories: matches.categories });
     }
   } else {
     const chart = await findChart(id);

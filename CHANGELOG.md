@@ -4,6 +4,18 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.29.0] - 2026-12-01
+
+### Added
+
+- Filter the catalogue by one or more categories in cards and table view. Select a song's category to show that category alone and use its name as the heading. Clear the selection from the catalogue toolbar.
+- Select an artist from the reader title or recommendations to open that artist's catalogue and clear the category selection.
+
+### Changed
+
+- Standardize host typography and show a song's category when its cover has no album title.
+- Publish Chord Chart Catalogue 1.9.0, Chord Chart Viewer 1.4.3, and Chord Chart Editor 1.1.4 in fixed add-on release 1.25.0.
+
 ## [1.28.0] - 2026-11-30
 
 ### Added

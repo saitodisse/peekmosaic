@@ -6,6 +6,10 @@ body,
 
 :root {
   color-scheme: light;
+  --pm-font-ui: "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Adwaita Sans", sans-serif;
+  --pm-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --pm-page-title-size: clamp(2rem, 1.6rem + 2vw, 3.25rem);
+  --pm-section-title-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
   --charcoal-blue: #264653;
   --verdigris: #2a9d8f;
   --tuscan-sun: #e9c46a;
@@ -92,8 +96,17 @@ body {
   line-height: 1.5;
   color: var(--pm-text);
   background: var(--pm-canvas);
-  font-family: Inter, "Segoe UI", Arial, "Adwaita Sans", ui-sans-serif, sans-serif;
+  font-family: var(--pm-font-ui);
 }
+
+h1 {
+  font-size: var(--pm-page-title-size);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+:where(code, kbd, pre, samp) { font-family: var(--pm-font-mono); }
 
 a { color: var(--pm-link); }
 :focus-visible { outline: 3px solid var(--pm-accent); outline-offset: 3px; }
@@ -196,7 +209,7 @@ a { color: var(--pm-link); }
   display: inline-block;
   overflow-wrap: anywhere;
   color: var(--pm-accent);
-  font: max(14px, 1.125rem)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: max(14px, 1.125rem)/1.5 var(--pm-font-mono);
 }
 
 .host-search-result-backdrop {
@@ -434,7 +447,6 @@ a { color: var(--pm-link); }
 .host-article-state h1 {
   margin: 0 0 8px;
   color: var(--pm-text);
-  font-size: clamp(2.25rem, 7.5vw, 3.5625rem);
 }
 
 .host-article-state p {
@@ -492,8 +504,7 @@ a { color: var(--pm-link); }
 .host-article-header h1 {
   margin: 0;
   color: var(--pm-text);
-  font-size: clamp(2.8125rem, 9vw, 4.875rem);
-  line-height: 1.05;
+  overflow-wrap: anywhere;
 }
 
 .host-article-description {
@@ -585,7 +596,7 @@ a { color: var(--pm-link); }
   overflow-wrap: anywhere;
   color: var(--pm-accent);
   /* Preformatted content keeps its own columns, so it needs a fixed pitch. */
-  font: max(14px, 1.40625rem)/1.75 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: max(14px, 1.40625rem)/1.75 var(--pm-font-mono);
 }
 
 .host-article-info-grid {
@@ -616,7 +627,7 @@ a { color: var(--pm-link); }
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--pm-text);
-  font: max(14px, 1.125rem)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: max(14px, 1.125rem)/1.5 var(--pm-font-mono);
 }
 
 .host-article-links {
@@ -670,7 +681,7 @@ a { color: var(--pm-link); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--pm-muted);
-  font: max(14px, 1.03125rem)/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: max(14px, 1.03125rem)/1.55 var(--pm-font-mono);
 }
 
 .host-article-header-list {
@@ -683,7 +694,7 @@ a { color: var(--pm-link); }
 .host-article-header-list code {
   overflow-wrap: anywhere;
   color: var(--pm-muted);
-  font: max(14px, 1.03125rem)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: max(14px, 1.03125rem)/1.5 var(--pm-font-mono);
 }
 
 @media (max-width: 900px) {
@@ -774,6 +785,21 @@ a { color: var(--pm-link); }
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+.host-reading-artist-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pm-link);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+  overflow-wrap: anywhere;
+}
+
 .host-rendered-header {
   display: flex;
   flex-wrap: wrap;
@@ -1191,7 +1217,7 @@ a { color: var(--pm-link); }
 
 .host-tab-text {
   white-space: pre-wrap;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--pm-font-mono);
   font-size: max(14px, 1.3125rem);
 }
 
@@ -1256,7 +1282,7 @@ a { color: var(--pm-link); }
 .host-tab-json header span {
   display: block;
   color: var(--pm-success);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--pm-font-mono);
   font-size: max(14px, 1.03125rem);
 }
 
@@ -1264,7 +1290,7 @@ a { color: var(--pm-link); }
   margin: 4px 0 0;
   overflow: hidden;
   color: var(--pm-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--pm-font-mono);
   font-size: max(14px, 1.21875rem);
   font-weight: 600;
   text-overflow: ellipsis;
@@ -1277,7 +1303,7 @@ a { color: var(--pm-link); }
   overflow: auto;
   padding: 18px;
   color: var(--pm-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--pm-font-mono);
   font-size: max(14px, 1.21875rem);
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1314,7 +1340,7 @@ a { color: var(--pm-link); }
 
 .host-tab-field-value {
   color: var(--pm-link);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--pm-font-mono);
   font-size: max(14px, 1.03125rem);
 }
 
@@ -1496,7 +1522,7 @@ a { color: var(--pm-link); }
 
 /* PeekMosaic visual system */
 .host-settings-page { padding-top: 4px; }
-.host-settings-page h1 { margin: 0 0 1rem; font-size: clamp(1.75rem, 8vw, 3rem); line-height: 1.15; }
+.host-settings-page h1 { margin: 0 0 1rem; }
 .host-brand-settings-panel {
   margin-block-end: 1rem;
   padding: 0.75rem 1rem;
@@ -1530,7 +1556,7 @@ a { color: var(--pm-link); }
 .host-brand-settings legend { font-weight: 700; }
 .host-brand-settings-field { display: grid; gap: 0.25rem; min-width: 0; }
 .host-brand-labels { display: grid; gap: 0.5rem; width: 100%; min-width: 0; }
-.host-brand-labels textarea { width: 100%; resize: vertical; font: 1rem ui-monospace, monospace; tab-size: 2; }
+.host-brand-labels textarea { width: 100%; resize: vertical; font: 1rem/1.5 var(--pm-font-mono); tab-size: 2; }
 .host-brand-cues { display: grid; gap: 0.75rem; padding-inline-start: 1.75rem; margin: 0; }
 .host-brand-cues li > label { display: inline-grid; vertical-align: bottom; margin-inline-end: 0.5rem; }
 .host-brand-cues :is(input, select) { margin-block-end: 0.25rem; }
@@ -1846,16 +1872,13 @@ a { color: var(--pm-link); }
 
 .host-artist-hero h1 {
   margin: 0;
-  font-family: Georgia, "Book Antiqua", "Palatino Linotype", "Liberation Serif", "Times New Roman", serif;
-  font-size: clamp(2.5rem, 6vw, 5rem);
-  line-height: 1.06;
   overflow-wrap: anywhere;
 }
 
 .host-artist-songs-title {
   margin: 0;
-  font-size: clamp(2rem, 3.5vw, 3rem);
-  line-height: 1.15;
+  font-size: var(--pm-section-title-size);
+  line-height: 1.2;
 }
 
 @media (max-width: 620px) {
@@ -1885,7 +1908,8 @@ a { color: var(--pm-link); }
 
 .host-recommendation-header h2 {
   margin: 0;
-  font: 700 clamp(1.75rem, 3vw, 2.25rem)/1.1 Georgia, serif;
+  font-size: var(--pm-section-title-size);
+  line-height: 1.2;
 }
 
 .host-artist-sidebar h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
@@ -1950,7 +1974,9 @@ a { color: var(--pm-link); }
   overflow: hidden;
   background: var(--pm-selected);
   color: var(--pm-text);
-  font: 700 1.75rem/1 Georgia, serif;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .host-recommendation-portrait img {
@@ -2348,14 +2374,7 @@ a { color: var(--pm-link); }
 .host-search-results h1 {
   margin: 0;
   color: var(--pm-text);
-  font-size: max(30px, clamp(2.25rem, 4.35vw, 3.5rem));
-  line-height: 1.12;
   overflow-wrap: anywhere;
-}
-
-.host-search-results.is-cards h1 {
-  font-family: Georgia, "Book Antiqua", "Palatino Linotype", "Liberation Serif", "Times New Roman", serif;
-  font-size: max(30px, clamp(2.45rem, 5.5vw, 5rem));
 }
 
 .host-catalog-description { margin: 0.5rem 0 0; color: var(--pm-muted); }
@@ -2626,6 +2645,65 @@ a { color: var(--pm-link); }
 }
 
 .host-catalog-detail { color: var(--pm-muted); font-size: max(14px, 1.0625rem); overflow-wrap: anywhere; }
+.host-catalog-category button {
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pm-link);
+  font-weight: 650;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+.host-catalog-category-controls {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.host-catalog-category-filter { min-inline-size: 0; max-inline-size: 100%; }
+.host-catalog-category-filter summary {
+  min-block-size: var(--pm-header-control-height);
+  box-sizing: border-box;
+  align-content: center;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--pm-catalog-border);
+  border-radius: 8px;
+  background: var(--pm-catalog-card);
+  color: var(--pm-text);
+  font-size: max(14px, 1.1875rem);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.host-catalog-options .host-catalog-clear-categories {
+  flex: none;
+  min-block-size: max(44px, var(--pm-header-control-height));
+  max-inline-size: 50%;
+  padding-inline: 0.625rem;
+  font-size: max(14px, 1rem);
+}
+.host-catalog-category-options {
+  display: grid;
+  gap: 0.25rem;
+  max-block-size: 16rem;
+  margin-block-start: 0.375rem;
+  padding: 0.5rem;
+  overflow: auto;
+  border: 1px solid var(--pm-catalog-border);
+  border-radius: 8px;
+  background: var(--pm-field);
+}
+.host-catalog-category-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
 .host-catalog-album-filter { min-inline-size: 0; max-inline-size: 100%; }
 .host-catalog-album-filter select { min-inline-size: 0; max-inline-size: min(100%, 23rem); text-overflow: ellipsis; }
 .host-catalog-table .host-search-result-row:focus-visible .host-catalog-detail { color: inherit; }

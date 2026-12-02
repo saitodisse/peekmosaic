@@ -3,8 +3,9 @@
   "outputDirectory": "packages/host-app/dist",
   "installCommand": "pnpm install --frozen-lockfile",
   "rewrites": [
-    { "source": "/tab-renderer-debug", "destination": "https://addons-poc-release-1-24-0.vercel.app/tab-renderer-debug/index.html" },
-    { "source": "/tab-renderer-debug/:path*", "destination": "https://addons-poc-release-1-24-0.vercel.app/tab-renderer-debug/:path*" },
+    { "source": "/tab-renderer-debug", "destination": "https://addons-poc-release-1-25-0.vercel.app/tab-renderer-debug/index.html" },
+    { "source": "/tab-renderer-debug/:path*", "destination": "https://addons-poc-release-1-25-0.vercel.app/tab-renderer-debug/:path*" },
+    { "source": "/addons/1.25.0/:path*", "destination": "https://addons-poc-release-1-25-0.vercel.app/:path*" },
     { "source": "/addons/1.24.0/:path*", "destination": "https://addons-poc-release-1-24-0.vercel.app/:path*" },
     { "source": "/addons/1.23.0/:path*", "destination": "https://addons-poc-release-1-23-0.vercel.app/:path*" },
     { "source": "/addons/1.22.0/:path*", "destination": "https://addons-poc-release-1-22-0.vercel.app/:path*" },

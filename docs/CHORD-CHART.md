@@ -47,19 +47,17 @@ The host stays generic: it queries `search`, renders the viewer's response, and
 asks an optional `host.content-editor` service whether the opened result has an
 editor. No host code knows what a chord is.
 
-The catalogue rows supply **Artist**, **Song**, **Versions**, and
-**Album · First released**. The artist field carries its portrait and the
-song title links to the chart. When available, the host shows the album under
-the song title in both layouts. The artist page offers an album filter over all
-of that artist's matching songs before pagination.
+The catalogue rows supply **Artist**, **Song**, **Versions**, **Category**, and
+**Album · First released**. The artist field carries its portrait and the song
+title links to the chart. The host displays the category and the named album
+below the song in both layouts. A cover without an album title still identifies
+the album group in the artist's filter, where the option uses an example song title.
 
-Imported records can supply an album title and optionally a release year.
-Scraper snapshots can also provide a recognized album cover without a
-title. The catalogue sends that cover in the album field, using the same URL
-for different resolutions of the image. The host groups those songs by cover
-and uses an example song to label each untitled group. An artist portrait does
-not identify an album. Covers retained by earlier imports already work with
-this filter.
+The **Categorias** control narrows the catalogue or search results to one or
+more imported musical genres. A song qualifies if it matches any selected
+category. The selection stays in the URL and changes reset the page to the start.
+Selecting a category under a song replaces the current selection with that genre
+and uses its name as the catalogue heading.
 
 ## How
 
@@ -267,6 +265,12 @@ the host moves every control it changed — which is how a preset reaches the
 sliders the person sees.
 
 ### The catalogue payload
+
+The catalogue and search routes accept repeated `category` query parameters,
+such as `?category=MPB&category=Samba`. They match category labels without regard
+to case or accents before calculating the total and next cursor. The response
+includes `categories`, the available labels for the current view or search
+before the category selection, so the host can offer all choices on any page.
 
 `content.json` publishes the chart with the vocabulary of the AC archive: a
 musical work, a playable version, the chart record, the sections, and the shapes.

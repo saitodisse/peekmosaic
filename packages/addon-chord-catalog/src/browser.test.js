@@ -86,11 +86,15 @@ it('imports loose pairs by relative path and updates individual versions without
 
 it('lists a song once under its principal and links both ways to its deduplicated versions', async () => {
   const sourceUrl = 'https://www.cifraclub.com.br/artist/song/';
-  const principal = { id: 'principal', sourceId: 'artist-portal-scraper', sourceUrl, title: 'Song', text: 'C' };
+  const principal = { id: 'principal', sourceId: 'artist-portal-scraper', sourceUrl, title: 'Song', text: 'C', genre: { name: 'MPB' } };
   const simple = { ...principal, id: 'simple', sourceUrl: sourceUrl + 'simplificada.html', versionLabel: 'Simplificada' };
   const oldCopy = { ...simple, id: 'old-simple', collectedAt: '2025-01-01' };
   const charts = [oldCopy, { ...simple, collectedAt: '2026-01-01' }, principal];
-  stored.searchEntries.mockReset().mockResolvedValue(charts.map(createMetadataSearchEntry));
+  stored.searchEntries.mockReset().mockResolvedValue(charts.map((chart) => {
+    const entry = createMetadataSearchEntry(chart);
+    delete entry.chart.genre;
+    return entry;
+  }));
   stored.getChartVersions.mockReset().mockResolvedValue(charts.map((chart) => chartVersionRecord(chart, 'archive')));
   stored.getChartsByIds.mockReset().mockImplementation(async ([id]) => charts.filter((chart) => chart.id === id));
   vi.stubGlobal('location', { origin: 'http://localhost:5280' });
@@ -99,6 +103,12 @@ it('lists a song once under its principal and links both ways to its deduplicate
   expect((await payload('./search/chart/song.json')).metas).toMatchObject([
     { id: 'principal', displayFields: expect.arrayContaining([{ id: 'versions', label: 'Versions', value: '2' }]) },
   ]);
+  const filtered = await payload('./search/chart/song.json?category=MPB&category=Samba');
+  expect(filtered.categories).toEqual(['MPB']);
+  expect(filtered.metas).toMatchObject([
+    { id: 'principal', displayFields: expect.arrayContaining([{ id: 'category', label: 'Category', value: 'MPB' }]) },
+  ]);
+  expect((await payload('./search/chart/song.json?category=Rock')).metas).toEqual([]);
   const principalUrl = new URL('./text/chart/principal/content.txt', import.meta.url).href;
   const plainUrl = new URL('./text/chart/simple/content.txt', import.meta.url).href;
   expect((await payload('./text/chart/principal/content.json')).contentVersions).toEqual([
