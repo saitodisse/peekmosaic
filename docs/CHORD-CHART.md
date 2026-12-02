@@ -572,31 +572,31 @@ Quando o arquivo traz somente alternativas, uma versão disponível representa
 a música na busca até a principal ser importada. Os links oferecem as cifras
 importadas de pares `.source.json` e `.txt` ou de registros Source Catalog.
 
-### Importing artist relationships
+### Importing artist similarity
 
-Open **Settings → Artist relationships** to import a standalone JSON file. You
-can also include exactly one file named `artist-relations.v1.json` anywhere in a
-ZIP or TAR.ZST archive. A malformed relationship file in an archive with valid
-charts produces a warning while those charts still import. Archives without the
-file leave the saved relationships in place. A successful relationship import
-replaces the previous dataset on the device.
+Open **Settings → Artist similarity** in the chord catalogue and select
+`artist-similarity.v1.json`. The import is local to the browser. A valid file
+replaces the previous similarity data. If the import fails, the previous data
+stays available.
 
-Open an artist from the search results to see recommendations alongside their
-charts. Select a category, related artists or co-listening in the sidebar to
-open the full ranking in the results area. The search field filters the active
-ranking by artist name and preserves the original positions. The URL records
-the artist, ranking and search term. The related-artists ranking identifies the
-reference artist and sorts candidates by how many models recommend them from
-that artist, then by documented connections and co-listening. Candidates who
-tie on all three criteria share a position.
-Category scores average the available model ratings. The sidebar orders
-categories by the selected artist's score. Category rankings order artists
-by that same score. Both lists break ties by the number of models contributing
-a rating, the mean category score across rated tracks, then the number of
-tracks with the maximum score. Artists with equal results on all criteria
-share a position. Co-listening uses the
-share of the selected artist's listeners who also listened to each candidate,
-subject to the dataset's minimum sample sizes. All views use the local import.
+Open an artist from the search results to see the highest similarity scores
+alongside their charts. **Ranking** opens the full list. The search field
+filters it by artist name and preserves the positions. Artists with the same
+score share a position.
+
+The UTF-8 file has `schemaVersion: 1`, `kind: "artist-similarity"`, and
+`catalogue: "artist-portal-scraper"`. It lists each artist by `slug` and
+`name` and includes one entry for each unordered pair of slugs (`a` and
+`b`). A pair with `status: "scored"` has a numeric `similarity` from 0 to
+100 and counts for both artists. A pair with `status: "insufficient"` has
+`similarity: null` and is omitted from the ranking. The file limit is 128 MiB.
+
+### Artist profiles in chart archives
+
+A ZIP or TAR.ZST archive may include one `artist-relations.v1.json` file.
+These profiles support the **Relações do artista** panel on individual
+chart pages. A malformed profile file produces a warning while valid charts
+still import. Archives without the file leave existing profiles in place.
 
 The UTF-8 file uses `schemaVersion: 1` and `catalogue: "artist-portal-scraper"`.
 Use the exact scraper artist `slug` rather than the folder label displayed on

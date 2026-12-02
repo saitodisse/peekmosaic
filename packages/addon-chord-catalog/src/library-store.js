@@ -3,7 +3,8 @@ import { createMetadataSearchEntry } from './catalog.js';
 import { publicUrl, sourcePageMetadata, sourceVideos } from './source-page.js';
 
 export const LIBRARY_DATABASE = 'addons:state:chord-catalog:v1';
-const LIBRARY_DATABASE_VERSION = 11;
+const LIBRARY_DATABASE_VERSION = 12;
+const SIMILARITY_DIRECTORY_KEY = ''; // Artist slugs are always nonempty.
 
 function artistSummary({ slug, name, ratings, songs }) {
   const trackRatings = songs?.flatMap(({ ratings }) => ratings ? [ratings] : []);
@@ -81,6 +82,7 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
       const db = request.result;
       const transaction = request.transaction;
       if (!db.objectStoreNames.contains('artistRelations')) db.createObjectStore('artistRelations', { keyPath: 'slug' });
+      if (!db.objectStoreNames.contains('artistSimilarity')) db.createObjectStore('artistSimilarity', { keyPath: 'slug' });
       if (!db.objectStoreNames.contains('artistDirectory')) {
         db.createObjectStore('artistDirectory', { keyPath: 'slug' });
       }
@@ -151,12 +153,13 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
   async function execute(mode, operation) {
     const db = await open();
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(['sources', 'chunks', 'search', 'locations', 'artistRelations', 'artistDirectory', 'chartVersions'], mode);
+      const stores = ['sources', 'chunks', 'search', 'locations', 'artistRelations', 'artistDirectory', 'chartVersions', 'artistSimilarity'];
+      const transaction = db.transaction(stores, mode);
       let result;
       transaction.oncomplete = () => { try { resolve(result?.()); } catch (error) { reject(error); } };
       transaction.onerror = () => reject(transaction.error ?? new Error('Library transaction failed.'));
       transaction.onabort = () => reject(transaction.error ?? new Error('Library write aborted.'));
-      try { result = operation(transaction.objectStore('sources'), transaction.objectStore('chunks'), transaction.objectStore('search'), transaction.objectStore('locations'), transaction.objectStore('artistRelations'), transaction.objectStore('artistDirectory'), transaction.objectStore('chartVersions')); }
+      try { result = operation(...stores.map((name) => transaction.objectStore(name))); }
       catch (error) { transaction.abort(); reject(error); }
     });
   }
@@ -358,8 +361,22 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
       const count = artistRelations.count();
       return () => count.result;
     }),
-    clear: () => execute('readwrite', (sources, chunks, search, locations, artistRelations, artistDirectory, versions) => {
+    getArtistSimilarity: (slug) => execute('readonly', (_sources, _chunks, _search, _locations, _relations, _directory, _versions, similarity) => {
+      const record = similarity.get(slug);
+      return () => record.result;
+    }),
+    listSimilarityArtists: () => execute('readonly', (_sources, _chunks, _search, _locations, _relations, _directory, _versions, similarity) => {
+      const record = similarity.get(SIMILARITY_DIRECTORY_KEY);
+      return () => record.result?.artists ?? [];
+    }),
+    putArtistSimilarity: (profiles) => execute('readwrite', (_sources, _chunks, _search, _locations, _relations, _directory, _versions, similarity) => {
+      similarity.clear();
+      similarity.put({ slug: SIMILARITY_DIRECTORY_KEY, artists: profiles.map(({ slug, name }) => ({ slug, name })) });
+      for (const profile of profiles) similarity.put(profile);
+    }),
+    clear: () => execute('readwrite', (sources, chunks, search, locations, artistRelations, artistDirectory, versions, similarity) => {
       versions.clear(); sources.clear(); chunks.clear(); search.clear(); locations.clear(); artistRelations.clear(); artistDirectory.clear();
+      similarity.clear();
     }),
   };
 }

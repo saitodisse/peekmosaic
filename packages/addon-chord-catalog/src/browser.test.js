@@ -30,7 +30,7 @@ describe('chord catalogue browser tab', () => {
 
 const stored = vi.hoisted(() => ({
   list: vi.fn(), summaries: vi.fn(), searchEntries: vi.fn(), getChartsByIds: vi.fn(), getChartVersions: vi.fn(),
-  remove: vi.fn(), put: vi.fn(), putArtistRelations: vi.fn(), getArtistRelations: vi.fn(),
+  remove: vi.fn(), put: vi.fn(), putArtistSimilarity: vi.fn(), getArtistSimilarity: vi.fn(), listSimilarityArtists: vi.fn(), getArtistRelations: vi.fn(),
   hasArtistRelations: vi.fn(), countArtistRelations: vi.fn(),
 }));
 vi.mock('./library-store.js', () => ({
@@ -150,21 +150,26 @@ it('reopens a saved scraper version after its source root changes', async () => 
   expect(await request({ url: savedUrl(sourceUrl + 'missing.html', 'json') })).toMatchObject({ status: 404 });
 });
 
-it('loads a standalone relationship file and links compatible chart pages to the local profile', async () => {
+it('imports similarity independently of the relationship profile used by chart pages', async () => {
   const dataset = {
-    schemaVersion: 1, catalogue: 'artist-portal-scraper',
+    schemaVersion: 1, kind: 'artist-similarity', catalogue: 'artist-portal-scraper',
     artists: [{ slug: 'artist', name: 'Artist' }, { slug: 'other', name: 'Other' }, { slug: 'third', name: 'Third' }],
     pairs: [
-      { a: 'artist', b: 'other', discovery: { jev: 'both' } },
-      { a: 'artist', b: 'third', discovery: { jev: 'both' } },
+      { a: 'artist', b: 'other', status: 'scored', similarity: 80 },
+      { a: 'third', b: 'artist', status: 'scored', similarity: 40 },
+      { a: 'other', b: 'third', status: 'insufficient', similarity: null },
     ],
   };
   vi.stubGlobal('location', { origin: 'http://localhost:5280' });
   vi.stubGlobal('fetch', vi.fn(async () => Response.json(dataset)));
-  stored.putArtistRelations.mockReset().mockResolvedValue(undefined);
+  stored.putArtistSimilarity.mockReset().mockResolvedValue(undefined);
+  stored.getArtistSimilarity.mockReset().mockImplementation(async (slug) =>
+    stored.putArtistSimilarity.mock.lastCall[0].find((artist) => artist.slug === slug));
   stored.hasArtistRelations.mockReset().mockImplementation(async (slug) => slug === 'artist');
-  stored.getArtistRelations.mockReset().mockImplementation(async (slug) =>
-    stored.putArtistRelations.mock.lastCall[0].find((artist) => artist.slug === slug));
+  stored.getArtistRelations.mockReset().mockResolvedValue({
+    ...dataset.artists[0],
+    related: dataset.artists.slice(1).map((artist) => ({ ...artist, discovery: { jev: 'both' } })),
+  });
   const chart = { id: 'song', title: 'Song', text: 'C', sourceId: 'artist-portal-scraper', artist: { name: 'Artist', slug: 'artist' } };
   const portrait = 'https://example.test/portrait.jpg';
   const cover = 'https://example.test/cover.jpg';
@@ -176,9 +181,9 @@ it('loads a standalone relationship file and links compatible chart pages to the
   const registerService = vi.fn();
   await setup({ registerService });
   const response = await createTab().run('import-artist-relations', {
-    artistRelations: JSON.stringify([{ name: 'artist-relations.v1.json', url: 'blob:relationships' }]),
+    artistRelations: JSON.stringify([{ name: 'artist-similarity.v1.json', url: 'blob:similarity' }]),
   });
-  expect(response.body).toContain('artist-relations.v1.json: 3 artist profiles');
+  expect(response.body).toContain('artist-similarity.v1.json: 3 artists and 2 scored pairs');
   const openedUrl = new URL('./text/chart/song/content.json', import.meta.url).href;
   const opened = JSON.parse((await request({ url: openedUrl })).body);
   const storedRecord = await request({ url: opened.localChartRecordUrl });
@@ -191,16 +196,20 @@ it('loads a standalone relationship file and links compatible chart pages to the
   expect(profile.related.find(({ slug }) => slug === 'third')).not.toHaveProperty('image');
   const recommendations = registerService.mock.calls.find(([id]) => id === 'peekmosaic.artist-recommendations')[1];
   expect((await recommendations.profile('artist')).related).toEqual(expect.arrayContaining([
-    expect.objectContaining({ slug: 'other', image: portrait }),
-    expect.objectContaining({ slug: 'third', image: cover }),
+    expect.objectContaining({ slug: 'other', similarity: 80, image: portrait }),
+    expect.objectContaining({ slug: 'third', similarity: 40, image: cover }),
   ]));
+
+  expect((await recommendations.profile('third')).related).toEqual([
+    expect.objectContaining({ slug: 'artist', similarity: 40 }),
+  ]);
 
   vi.stubGlobal('fetch', vi.fn(async () => new Response('invalid JSON')));
   const failed = await createTab().run('import-artist-relations', {
     artistRelations: JSON.stringify([{ name: 'invalid.json', url: 'blob:invalid' }]),
   });
   expect(failed).toMatchObject({ status: 'error', body: expect.stringContaining('invalid.json: failed') });
-  expect(stored.putArtistRelations).toHaveBeenCalledTimes(1);
+  expect(stored.putArtistSimilarity).toHaveBeenCalledTimes(1);
 
   stored.getChartsByIds.mockResolvedValue([{ ...chart, sourceId: 'another-source' }]);
   expect(JSON.parse((await request({ url: openedUrl })).body)).not.toHaveProperty('artistRelationsUrl');

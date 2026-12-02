@@ -25,10 +25,13 @@ interface AddonCardProps {
 
 export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, onToggle, onRemove, stateDestination, searchLimit, searchLanguage, onSearchLimitChange, onSearchLanguageChange, reviewRequired = false, onAcceptContract }: AddonCardProps) {
   const settingsGroups = addon.ui?.settingsGroups ?? ['Settings'];
-  const hasSettings = addon.ui?.fields?.some((field) => field.group !== undefined && settingsGroups.includes(field.group));
+  const settingsFields = addon.ui?.fields?.filter((field) => field.group !== undefined && settingsGroups.includes(field.group));
+  const hasSettings = Boolean(settingsFields?.length);
   const disclosureId = useId();
   const showAddonSettings = enabled && !reviewRequired && addon.status === 'ready' && hasSettings;
-  const [expanded, setExpanded] = useState(false);
+  const hasDropzones = settingsFields?.some((field) => field.type === 'file' && field.fileAction);
+  const [expandedOverride, setExpandedOverride] = useState<boolean>();
+  const expanded = expandedOverride ?? (showAddonSettings && Boolean(hasDropzones));
   const toggleAvailable = !busy && !reviewRequired && addon.status !== 'error';
   const searchTypes = [...new Set((addon.manifest.contract.resources ?? []).filter((resource) => resource.name === 'search').flatMap((resource) => resource.types))];
   const searchLanguages = getSearchLanguages(addon);
@@ -45,7 +48,7 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
             aria-expanded={expanded}
             aria-controls={disclosureId}
             aria-labelledby={`${disclosureId}-name ${disclosureId}-action`}
-            onClick={() => setExpanded((current) => !current)}
+            onClick={() => setExpandedOverride(!expanded)}
           >
             <span className="host-addon-card-identity">
               <strong id={`${disclosureId}-name`}>{addon.manifest.name}</strong>

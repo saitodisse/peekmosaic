@@ -1,7 +1,7 @@
 import { chartVersionIdentity, chartVersionRecord, preferVersion, principalCharts } from './chart-versions.js';
 import { manifest } from './manifest.js';
 import { ARTIST_EXPORT_ACTIONS, artistExport, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
-import { ARTIST_RELATIONS_FILE, MAX_ARTIST_RELATIONS_BYTES, parseArtistRelations } from './artist-relations.js';
+import { ARTIST_SIMILARITY_FILE, MAX_ARTIST_SIMILARITY_BYTES, parseArtistSimilarity } from './artist-similarity.js';
 import { CATALOGS } from './data/catalogs.js';
 import { categorizeListing, listCatalog, maximumChartViews, searchMetadataIndex, paginate } from './catalog.js';
 import { artistPortraitUrl, chartAlbumCover, contentPath, toMeta, toContentJson, toTextOption } from './payloads-core.js';
@@ -21,12 +21,12 @@ const LOCAL_IMPORT = 'Local archives';
 const ARCHIVE_FILE = /\.(zip|tar\.zst|tzst|enc)$/i;
 const SCRAPER_FILE = /(?:\.txt|\.source\.json)$/i;
 const MAX_SCRAPER_FILE_BYTES = 32 * 1024 * 1024;
-const ARTIST_RELATIONS = 'Artist relationships';
+const ARTIST_SIMILARITY = 'Artist similarity';
 const REMOTE_IMPORT = 'Import from address';
 const LIBRARY = 'Library';
 const FIELDS = [
   { id: 'archives', label: 'Archives or chart files (.zip, .tar.zst, .tzst, .txt, .source.json)', type: 'file', accept: '.zip,.tar.zst,.tzst,application/zip,application/zstd,.txt,.json', group: LOCAL_IMPORT, sensitive: true, fileAction: 'import-local', fileDirectories: true },
-  { id: 'artistRelations', label: `Relationship dataset (${ARTIST_RELATIONS_FILE})`, type: 'file', accept: '.json,application/json', group: ARTIST_RELATIONS, sensitive: true, fileAction: 'import-artist-relations', fileMultiple: false },
+  { id: 'artistRelations', label: `Similarity dataset (${ARTIST_SIMILARITY_FILE})`, type: 'file', accept: '.json,application/json', group: ARTIST_SIMILARITY, sensitive: true, fileAction: 'import-artist-relations', fileMultiple: false },
   { id: 'sources', label: 'Source catalogue URLs (one per line)', type: 'textarea', group: REMOTE_IMPORT, placeholder: 'https://example.com/source-catalog/\nhttps://example.com/downloads.tar.zst.enc#token=…' },
   { id: 'deleteSource', label: 'Downloaded source to delete (URL)', type: 'url', group: LIBRARY, placeholder: 'https://example.com/downloads.tar.zst.enc' },
   { id: 'certificate', label: 'Local private certificate (.cvcert)', type: 'file', accept: '.cvcert,.json,application/json', group: REMOTE_IMPORT, sensitive: true },
@@ -34,7 +34,7 @@ const FIELDS = [
 ];
 const ACTIONS = [
   { id: 'import-local', label: 'Import local catalogue files', group: LOCAL_IMPORT, receives: ['archives'] },
-  { id: 'import-artist-relations', label: 'Import artist relationships', group: ARTIST_RELATIONS, receives: ['artistRelations'] },
+  { id: 'import-artist-relations', label: 'Import artist similarity', group: ARTIST_SIMILARITY, receives: ['artistRelations'] },
   { id: 'update', label: 'Update catalogue', group: REMOTE_IMPORT, receives: ['sources', 'certificate', 'certificatePassphrase'] },
   { id: 'delete', label: 'Delete downloaded source', variant: 'danger', group: LIBRARY, receives: ['deleteSource'] },
   ...ARTIST_EXPORT_ACTIONS.map(({ id, label }) => ({ id, label, group: LIBRARY, variant: 'secondary', receives: [] })),
@@ -131,13 +131,12 @@ export async function setup(host) {
     set: setSearchOrder,
   });
   host.registerService('peekmosaic.artist-recommendations', {
-    directory: library.listArtistSummaries,
-    profile: (slug) => artistProfile(slug, { includeAlbumCovers: true }),
+    directory: library.listSimilarityArtists,
+    profile: async (slug) => addArtistPortraits(await library.getArtistSimilarity(slug), { includeAlbumCovers: true }),
   });
 }
 
-async function artistProfile(slug, { includeAlbumCovers = false } = {}) {
-  const record = await library.getArtistRelations(slug);
+async function addArtistPortraits(record, { includeAlbumCovers = false } = {}) {
   if (!record || !record.related.length) return record;
   const index = await prepareSearchIndex().catch(() => undefined);
   if (!index) return record;
@@ -222,7 +221,7 @@ export async function request({ url }) {
   const path = parsed.pathname.slice(base.pathname.length);
   const artistMatch = /^artist-relations\/([a-z0-9-]{1,160})\.json$/u.exec(path);
   if (artistMatch) {
-    const record = await artistProfile(artistMatch[1]);
+    const record = await addArtistPortraits(await library.getArtistRelations(artistMatch[1]));
     if (!record) return { status: 404, contentType: 'application/json',
       body: JSON.stringify({ error: 'Artist relationships not found' }) };
     return { status: 200, contentType: 'application/json', body: JSON.stringify(record) };
@@ -269,7 +268,7 @@ export async function request({ url }) {
 export function createTab(host) {
   return {
     title: manifest.contract.ui.title, body: manifest.contract.ui.body,
-    fields: FIELDS, actions: ACTIONS, settingsGroups: [LOCAL_IMPORT, ARTIST_RELATIONS, REMOTE_IMPORT, LIBRARY],
+    fields: FIELDS, actions: ACTIONS, settingsGroups: [LOCAL_IMPORT, ARTIST_SIMILARITY, REMOTE_IMPORT, LIBRARY],
     persistence: {
       load: async () => ({ values: settings() }),
       save: async ({ values }) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(values)),
@@ -292,7 +291,7 @@ export function createTab(host) {
         return { status: 'success', body: `Downloaded charts deleted: ${candidates[0].root}` };
       }
       if (actionId === 'import-local') return importLocalFiles(values.archives);
-      if (actionId === 'import-artist-relations') return importLocalArtistRelations(values.artistRelations);
+      if (actionId === 'import-artist-relations') return importLocalArtistSimilarity(values.artistRelations);
       if (actionId !== 'update') throw new Error('Unknown catalogue action.');
       // Save the list before downloading, even if every source fails.
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings(), sources: values.sources ?? '' }));
@@ -314,18 +313,18 @@ async function readLocalFile(file, maximum, sizeError) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-async function importLocalArtistRelations(value) {
+async function importLocalArtistSimilarity(value) {
   const files = JSON.parse(value ?? '[]');
-  if (!Array.isArray(files) || files.length !== 1) throw new Error('Select one artist relationship JSON file.');
+  if (!Array.isArray(files) || files.length !== 1) throw new Error('Select one artist similarity JSON file.');
   const [file] = files;
-  const name = typeof file?.name === 'string' ? file.name : 'Artist relationship file';
+  const name = typeof file?.name === 'string' ? file.name : 'Artist similarity file';
   try {
-    const bytes = await readLocalFile(file, MAX_ARTIST_RELATIONS_BYTES, 'Artist relationship file exceeds 32 MiB.');
-    const records = parseArtistRelations(bytes);
-    await library.putArtistRelations(records);
-    return { status: 'success', body: `${name}: ${records.length} artist profiles with relationships imported. They are available on imported chart pages.` };
+    const bytes = await readLocalFile(file, MAX_ARTIST_SIMILARITY_BYTES, 'Artist similarity file exceeds 128 MiB.');
+    const { profiles, scoredPairs } = parseArtistSimilarity(bytes);
+    await library.putArtistSimilarity(profiles);
+    return { status: 'success', body: `${name}: ${profiles.length} artists and ${scoredPairs} scored pairs imported.` };
   } catch (error) {
-    return { status: 'error', body: `${name}: failed (${error.message}); previous relationships kept.` };
+    return { status: 'error', body: `${name}: failed (${error.message}); previous similarity data kept.` };
   }
 }
 

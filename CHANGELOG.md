@@ -4,6 +4,18 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.30.0] - 2026-12-02
+
+### Added
+
+- Import `artist-similarity.v1.json` locally to rank related artists by their similarity scores.
+
+### Changed
+
+- Show up to six rows of similar artists with larger names and compact percentages. Show percentages in the full ranking too.
+- Open catalogue settings with the chart and similarity drop areas visible.
+- Publish Chord Chart Catalogue 1.10.0, Chord Chart Viewer 1.4.4, and Chord Chart Editor 1.1.5 in fixed add-on release 1.26.0.
+
 ## [1.29.0] - 2026-12-01
 
 ### Added

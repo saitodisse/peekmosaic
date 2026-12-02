@@ -20,7 +20,7 @@ export type Ratings = Partial<Record<Model, Partial<Record<Context, number>>>>;
 export const models = ['jev', 'microsoft'] as const;
 export type ArtistSummary = { slug: string; name: string; ratings?: Ratings; trackRatings?: Ratings[] };
 export type Artist = ArtistSummary & { style?: string; careerStart?: number; listeners?: number };
-export type Related = Artist & { image?: string; sharedListeners?: number; discovery?: Partial<Record<Model, Discovery>>;
+export type Related = Artist & { similarity?: number; image?: string; sharedListeners?: number; discovery?: Partial<Record<Model, Discovery>>;
   evidence?: Array<{ kind: string; url: string; detail?: string }> };
 export type Profile = Artist & {
   biographyUrl?: string;
@@ -37,7 +37,7 @@ export interface ArtistRecommendationsProvider {
 }
 
 export const goals = Object.keys(contexts) as Context[];
-export const artistRankings = ['related', 'co-listening', ...goals] as const;
+export const artistRankings = ['related'] as const;
 export type ArtistRanking = typeof artistRankings[number];
 export const percentage = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
 
@@ -130,19 +130,10 @@ export function rankContext(artists: ArtistSummary[], context: Context) {
 }
 
 export function rankRelated(profile: Profile) {
-  const candidates = profile.related.map((artist) => ({
-    artist,
-    votes: models.filter((model) => isDiscoveryCandidate(artist, model)).length,
-    facts: artist.evidence?.length ?? 0,
-    rate: audienceRates(profile, artist)?.fromArtist ?? 0,
-  })).filter(({ votes, facts, rate }) => votes || facts || rate);
-  return rankWithTies(candidates, (a, b) => b.votes - a.votes || b.facts - a.facts || b.rate - a.rate);
-}
-
-export function rankCoListening(profile: Profile) {
-  return profile.related.flatMap((artist) => {
-    const rates = audienceRates(profile, artist);
-    return rates ? [{ artist, rates }] : [];
-  }).sort((a, b) => b.rates.fromArtist - a.rates.fromArtist || b.rates.lift - a.rates.lift
-    || a.artist.name.localeCompare(b.artist.name, 'pt-BR'));
+  const scored = profile.related.flatMap((artist) => {
+    const { similarity } = artist;
+    return similarity === undefined || !Number.isFinite(similarity) || similarity < 0 || similarity > 100
+      ? [] : [{ artist, similarity }];
+  }).sort((a, b) => a.artist.name.localeCompare(b.artist.name, 'pt-BR') || a.artist.slug.localeCompare(b.artist.slug));
+  return rankWithTies(scored, (a, b) => b.similarity - a.similarity);
 }

@@ -218,7 +218,7 @@ const trafficEntrySchema = object('One HTTP exchange observed by the server.', '
 export const manifest = defineAddonManifest({
   entrypoint: './bundle.js',
   id: 'chord-catalog',
-  version: '1.9.0',
+  version: '1.10.0',
   name: 'Chord Chart Catalogue',
   description: 'Lists, searches and imports chord charts, including locally decrypted private archives.',
   author: 'AC Team',
@@ -262,24 +262,24 @@ export const manifest = defineAddonManifest({
       ],
     }, {
       id: 'peekmosaic.artist-recommendations', role: 'provides', version: '1.0.0',
-      description: 'Reads imported artist relationships and ratings from this device.',
+      description: 'Reads imported artist similarity scores from this device.',
       methods: [
-        { id: 'directory', description: 'Lists the artists and editorial ratings in the imported dataset.',
+        { id: 'directory', description: 'Lists the artists in the imported similarity dataset.',
           returns: payload('Artist directory.', array('Artist summaries.', 'public', object('Artist summary.', 'public', {
             slug: string('Stable artist identifier.'),
             name: string('Artist display name.'),
-            ratings: object('Optional category ratings by model, from 0 to 3.', 'public', {}),
-            trackRatings: array('Optional ratings for the artist’s evaluated tracks.', 'public',
-              object('Category ratings by model for one track, from 0 to 3.', 'public', {})),
           }, ['slug', 'name']))) },
-        { id: 'profile', description: 'Reads the relationships for one artist.',
+        { id: 'profile', description: 'Reads the available similarity scores for one artist.',
           receives: payload('Artist identifier.', string('Stable artist identifier.')),
-          returns: payload('Artist profile if found.', object('Artist and its paired discovery, co-listening and documented evidence.', 'public', {
+          returns: payload('Artist profile if found.', object('Artist and its scored peers.', 'public', {
             slug: string('Stable artist identifier.'),
             name: string('Artist display name.'),
-            listeners: integer('Unique listeners in the audience sample.'),
-            audience: object('Audience source, dates and minimum sample sizes.', 'public', {}),
-            related: array('Paired relationships.', 'public', object('Relationship with another artist.', 'public', {})),
+            related: array('Artists with a similarity score.', 'public', object('Similar artist.', 'public', {
+              slug: string('Stable artist identifier.'),
+              name: string('Artist display name.'),
+              similarity: { type: 'number', description: 'Similarity score from 0 to 100.', classification: 'public' },
+              image: string('Optional artist portrait or cover URL.', 'public', 'uri'),
+            }, ['slug', 'name', 'similarity'])),
           }, ['slug', 'name', 'related'])) },
       ],
     }, {
@@ -297,13 +297,13 @@ export const manifest = defineAddonManifest({
         { id: 'sources', label: 'Source catalogue URLs (one per line)', description: 'Source Catalog roots or ZIP or TAR.ZST archives to refresh manually.', schema: string('One HTTP(S) catalogue root or ZIP, TAR.ZST or encrypted TAR.ZST URL per line.') },
         { id: 'deleteSource', label: 'Downloaded source to delete (URL)', description: 'Source snapshot explicitly selected for deletion.', schema: string('Catalogue root or ZIP, TAR.ZST or encrypted TAR.ZST URL to remove.') },
         { id: 'archives', label: 'Archives or chart files (.zip, .tar.zst, .tzst, .txt, .source.json)', description: 'Local archives and scraper files selected on this device and read only during import.', schema: string('JSON list of file names, optional relative paths and temporary object URLs.', 'personal') },
-        { id: 'artistRelations', label: 'Relationship dataset (artist-relations.v1.json)', description: 'Imports a relationship dataset independently of the chart archives.', schema: string('JSON with one file name and a temporary object URL.', 'personal') },
+        { id: 'artistRelations', label: 'Similarity dataset (artist-similarity.v1.json)', description: 'Imports similarity scores independently of the chart archives.', schema: string('JSON with one file name and a temporary object URL.', 'personal') },
         { id: 'certificate', label: 'Local private certificate (.cvcert)', description: 'Encrypted local certificate read into memory only when updating an encrypted source.', schema: string('Certificate JSON held in the current page only.', 'secret') },
         { id: 'certificatePassphrase', label: 'Certificate passphrase', description: 'Passphrase used to unlock the local certificate in the browser only.', schema: string('Local passphrase held in the current page only.', 'secret') },
       ],
       actions: [
         { id: 'import-local', label: 'Import local catalogue files', description: 'Imports archives and pairs local chart text with its scraper metadata.', receives: ['archives'], returns: payload('Import report.', object('Tab response.', 'public', {})) },
-        { id: 'import-artist-relations', label: 'Import artist relationships', description: 'Replaces the relationship dataset stored on this device.', receives: ['artistRelations'], returns: payload('Import report.', object('Tab response.', 'public', {})) },
+        { id: 'import-artist-relations', label: 'Import artist similarity', description: 'Replaces the similarity dataset stored on this device.', receives: ['artistRelations'], returns: payload('Import report.', object('Tab response.', 'public', {})) },
         { id: 'update', label: 'Update catalogue', description: 'Downloads snapshots and decrypts encrypted archives in the browser, retaining previous data on failure.', receives: ['sources', 'certificate', 'certificatePassphrase'], returns: payload('Import report.', object('Tab response.', 'public', {})) },
         { id: 'delete', label: 'Delete downloaded source', description: 'Deletes the selected downloaded snapshot from this device.', receives: ['deleteSource'], returns: payload('Deletion report.', object('Tab response.', 'public', {})) },
         ...ARTIST_EXPORT_ACTIONS.map((action) => ({
@@ -312,7 +312,7 @@ export const manifest = defineAddonManifest({
       ],
     },
     state: [
-      { id: 'source-library', description: 'Browser IndexedDB source snapshots and optional artist relationship dataset.', key: 'addons:state:chord-catalog:v1', operations: ['read', 'write', 'remove', 'list', 'clear'], value: payload('Source snapshots and relationships.', object('Downloaded charts and imported artist profiles.', 'public', {})), retention: 'Until explicitly deleted, replaced or browser site data is cleared.', deletionTrigger: 'Delete downloaded source action for charts, replacement import for relationships, or browser site data removal.' },
+      { id: 'source-library', description: 'Browser IndexedDB source snapshots, artist profiles and similarity scores.', key: 'addons:state:chord-catalog:v1', operations: ['read', 'write', 'remove', 'list', 'clear'], value: payload('Source snapshots and relationships.', object('Downloaded charts, imported artist profiles and similarity scores.', 'public', {})), retention: 'Until explicitly deleted, replaced or browser site data is cleared.', deletionTrigger: 'Delete downloaded source action for charts, replacement import for relationships, or browser site data removal.' },
       { id: 'source-settings', description: 'Source URLs stored in browser localStorage.', key: 'addons:state:chord-catalog:settings:v1', operations: ['read', 'write', 'remove'], value: payload('Source settings.', object('Configuration.', 'public', {})), retention: 'Until browser site data is cleared.', deletionTrigger: 'Factory reset or browser site data removal.' },
       { id: 'search-order', description: 'Global search order stored in browser localStorage.', key: 'addons:state:chord-catalog:search-order:v1', operations: ['read', 'write', 'remove'], value: payload('Search order.', string('Search order identifier.')), retention: 'Until changed or browser site data is cleared.', deletionTrigger: 'Default order, factory reset or browser site data removal.' },
     ],

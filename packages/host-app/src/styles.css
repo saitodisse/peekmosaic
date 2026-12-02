@@ -1916,7 +1916,6 @@ a { color: var(--pm-link); }
 .host-artist-sidebar p { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--pm-muted); line-height: 1.45; }
 .host-artist-sidebar > p { margin-block-start: 1rem; }
 .host-artist-sidebar section { margin-block-start: 1.25rem; }
-.host-artist-sidebar section + section { border-block-start: 1px solid var(--pm-border); padding-block-start: 1rem; }
 
 .host-recommendation-heading {
   display: flex;
@@ -1927,8 +1926,7 @@ a { color: var(--pm-link); }
 
 .host-recommendation-heading .host-ranking-toggle { flex: none; color: var(--pm-link); }
 
-.host-recommendation-gallery,
-.host-recommendation-listening {
+.host-recommendation-gallery {
   display: grid;
   gap: 0.625rem;
   margin: 0.625rem 0 0;
@@ -1937,16 +1935,21 @@ a { color: var(--pm-link); }
 }
 
 .host-recommendation-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Keep the preview to six rows at each column count. */
+@container (width < 390px) {
+  .host-recommendation-gallery > li:nth-child(n + 13) { display: none; }
+}
 @container (min-width: 390px) {
   .host-recommendation-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+@container (390px <= width < 520px) {
+  .host-recommendation-gallery > li:nth-child(n + 19) { display: none; }
+}
 @container (min-width: 520px) {
   .host-recommendation-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .host-recommendation-listening { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.host-recommendation-gallery button,
-.host-recommendation-listening button {
+.host-recommendation-gallery button {
   width: 100%;
   height: 100%;
   padding: 0;
@@ -1959,8 +1962,7 @@ a { color: var(--pm-link); }
   text-align: start;
 }
 
-.host-recommendation-gallery button:hover,
-.host-recommendation-listening button:hover { border-color: var(--pm-link); background: var(--pm-accent-tint); }
+.host-recommendation-gallery button:hover { border-color: var(--pm-link); background: var(--pm-accent-tint); }
 
 .host-recommendation-gallery button {
   display: flex;
@@ -1989,18 +1991,8 @@ a { color: var(--pm-link); }
 
 .host-recommendation-gallery .host-recommendation-portrait { width: 100%; aspect-ratio: 5 / 4; border-radius: 7px 7px 0 0; }
 .host-recommendation-name { display: grid; gap: 0.2rem; padding: 0.6rem; min-width: 0; }
-.host-recommendation-name small { color: var(--pm-muted); }
-
-.host-recommendation-listening button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.35rem 0.6rem 0.35rem 0.35rem;
-}
-
-.host-recommendation-listening .host-recommendation-portrait { width: 2.375rem; aspect-ratio: 1; border-radius: 5px; font-size: 0.9rem; }
-.host-recommendation-percentage { color: var(--pm-link); font-variant-numeric: tabular-nums; }
+.host-recommendation-name strong { font-size: 1.125rem; overflow-wrap: anywhere; }
+.host-recommendation-name small { color: var(--pm-muted); font-size: 0.7rem; }
 
 .host-recommendation-list {
   margin: 8px 0 0;
@@ -2037,14 +2029,6 @@ a { color: var(--pm-link); }
   cursor: pointer;
 }
 
-.host-recommendation-categories {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.host-recommendation-categories button,
 .host-ranking-toggle {
   padding: 6px 9px;
   border: 1px solid var(--pm-border);
@@ -2056,8 +2040,6 @@ a { color: var(--pm-link); }
   cursor: pointer;
 }
 
-.host-recommendation-categories span { margin-inline-start: 5px; color: var(--pm-muted); white-space: nowrap; }
-.host-recommendation-categories button[aria-pressed="true"] { border-color: var(--pm-accent); background: var(--pm-selected); }
 .host-ranking-toggle[aria-pressed="true"] { border-color: var(--pm-accent); background: var(--pm-selected); }
 .host-artist-sidebar button:focus-visible,
 .host-artist-ranking button:focus-visible { outline: 2px solid var(--pm-link); outline-offset: 2px; }
@@ -2073,7 +2055,6 @@ a { color: var(--pm-link); }
 .host-artist-ranking-header h2 { margin: 0; overflow-wrap: anywhere; }
 .host-artist-ranking p { color: var(--pm-muted); }
 .host-artist-ranking li { border-bottom: 1px solid var(--pm-border); font-size: max(14px, 1.40625rem); }
-.host-rank-artist-style { margin-inline-start: 8px; }
 
 @media (max-width: 1049px) {
   .host-artist-ranking + .host-artist-sidebar { grid-row: 1; }
