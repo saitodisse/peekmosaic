@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.31.0] - 2026-12-06
+
+- Export artist portraits, song views, and up to 100 characters of clean lyrics from principal charts, with progress feedback.
+- Connect the host to an active Repertório do Encontro ranking.
+- Publish Catalogue 1.11.0, Viewer 1.4.5, and Editor 1.1.6 in fixed add-on release 1.27.0.
+
 ## [1.30.0] - 2026-12-02
 
 ### Added
