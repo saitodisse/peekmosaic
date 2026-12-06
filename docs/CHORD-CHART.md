@@ -534,6 +534,19 @@ versions or imports of the same title for an artist count as one song and use
 its highest recorded view count. Songs without source view counts contribute
 zero. Paste the result into a spreadsheet to use the six columns.
 
+For analysis in another tool, use **Settings → Library → Download artists,
+songs and similarity (JSON)**. The versioned file contains artists from the
+local catalogue and the imported similarity matrix. Each artist has an `id`,
+`name`, optional source `slug` (null when unavailable), and a list of distinct
+`songTitles`. The `related` list contains up to ten scored neighbors sorted
+from highest to lowest, with `rank`, `similarity` (0–100), and an `artistId`
+that references another entry in `artists`. Artists with no local titles or
+scores have empty lists for those fields. Both the artist and each related
+entry have an `imageUrl` with the public portrait URL from the catalogue or
+similarity metadata when available. The value is `null` when a portrait is
+unavailable, and the download report shows how many artists have portrait URLs.
+Titles without an artist are listed in `uncreditedSongTitles`.
+
 Use **Sort by** in the main catalogue, search results, or an artist list to rank charts
 by all-time views, list appearances, or the number of distinct imported versions,
 highest first. Charts missing the selected count follow charts with a known count.

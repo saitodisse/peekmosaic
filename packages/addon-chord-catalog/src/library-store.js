@@ -369,6 +369,10 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
       const record = similarity.get(SIMILARITY_DIRECTORY_KEY);
       return () => record.result?.artists ?? [];
     }),
+    listSimilarityProfiles: () => execute('readonly', (_sources, _chunks, _search, _locations, _relations, _directory, _versions, similarity) => {
+      const records = similarity.getAll();
+      return () => records.result.filter(({ slug }) => slug !== SIMILARITY_DIRECTORY_KEY);
+    }),
     putArtistSimilarity: (profiles) => execute('readwrite', (_sources, _chunks, _search, _locations, _relations, _directory, _versions, similarity) => {
       similarity.clear();
       similarity.put({ slug: SIMILARITY_DIRECTORY_KEY, artists: profiles.map(({ slug, name }) => ({ slug, name })) });

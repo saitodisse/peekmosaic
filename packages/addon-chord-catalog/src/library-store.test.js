@@ -5,6 +5,15 @@ import { toMeta } from './payloads-core.js';
 import { createMetadataSearchEntry } from './catalog.js';
 
 describe('persistent source library', () => {
+  it('reads only the current similarity profiles for export', async () => {
+    const store = createLibraryStore(new IDBFactory());
+    expect(await store.listSimilarityProfiles()).toEqual([]);
+    await store.putArtistSimilarity([{ slug: 'old', name: 'Old', related: [] }]);
+    const profiles = [{ slug: 'new', name: 'New', related: [] }];
+    await store.putArtistSimilarity(profiles);
+    expect(await store.listSimilarityProfiles()).toEqual(profiles);
+  });
+
   it('imports relationships with a source and overwrites them independently of charts', async () => {
     const indexedDB = new IDBFactory();
     const store = createLibraryStore(indexedDB);

@@ -11,6 +11,8 @@ import { FetchAddonLoader } from './runtime/loader';
 import { Header } from './components/Header';
 import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
+import { RepertorioSettings } from './components/RepertorioSettings';
+import { fetchFeaturedMeeting, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { SearchResultPage } from './components/SearchResultPage';
@@ -163,6 +165,10 @@ interface AppProps {
 export function App({ importAddonModule }: AppProps = {}) {
   const [brandAudio, setBrandAudio] = useState<BrandAudioConfig | null | false>();
   const [resetting, setResetting] = useState(false);
+  const [repertorioOrigin, setRepertorioOrigin] = useState('');
+  const [repertorioRefreshKey, setRepertorioRefreshKey] = useState(0);
+  const [featuredMeeting, setFeaturedMeeting] = useState<FeaturedMeeting | null>(null);
+  const [repertorioStatus, setRepertorioStatus] = useState<'idle' | 'connected' | 'unavailable'>('idle');
   const brandAudioWriteRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
     let active = true;
@@ -172,6 +178,48 @@ export function App({ importAddonModule }: AppProps = {}) {
     );
     return () => { active = false; };
   }, []);
+
+  useEffect(() => setRepertorioOrigin(readRepertorioOrigin()), []);
+
+  useEffect(() => {
+    setFeaturedMeeting(null);
+    if (!repertorioOrigin) {
+      setRepertorioStatus('idle');
+      return;
+    }
+    setRepertorioStatus('idle');
+    let stopped = false;
+    let currentRequest: AbortController | undefined;
+    const refresh = async () => {
+      if (document.visibilityState === 'hidden' || currentRequest) return;
+      const controller = new AbortController();
+      currentRequest = controller;
+      try {
+        const meeting = await fetchFeaturedMeeting(repertorioOrigin, controller.signal);
+        if (!stopped) {
+          setFeaturedMeeting(meeting);
+          setRepertorioStatus('connected');
+        }
+      } catch {
+        if (!stopped && !controller.signal.aborted) {
+          setFeaturedMeeting(null);
+          setRepertorioStatus('unavailable');
+        }
+      } finally {
+        if (currentRequest === controller) currentRequest = undefined;
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 30_000);
+    const onVisibility = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopped = true;
+      currentRequest?.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [repertorioOrigin, repertorioRefreshKey]);
 
   const updateBrandAudio = async (config: BrandAudioConfig | null) => {
     const write = saveBrandAudio(config);
@@ -1092,6 +1140,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         activePage={route === ROUTES.home ? 'home' : showingFavorites ? 'favorites' : route === ROUTES.settings ? 'settings' : undefined}
         searchLabel={showingArtistRanking ? 'Filtrar artistas no ranking' : undefined}
         brandAudio={resetting ? null : brandAudio || null}
+        featuredMeeting={featuredMeeting}
         onSearchValueChange={setSearchInput}
         onSearch={(value) => {
           if (showingArtistRanking) void setSearchUrl({ q: value.trim() || null });
@@ -1173,6 +1222,9 @@ export function App({ importAddonModule }: AppProps = {}) {
                 : brandAudio === undefined || resetting ? <p role="status">Carregando configuração do logo…</p>
                   : <BrandAudioSettings config={brandAudio} onSave={updateBrandAudio} />}
             </details>
+            <RepertorioSettings origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
+              onSaved={(origin) => { setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
+              onClear={() => setRepertorioOrigin('')} />
             <AddonManager
               addons={addons}
               onResourcesChanged={refreshResources}

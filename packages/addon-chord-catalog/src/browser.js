@@ -1,6 +1,6 @@
 import { chartVersionIdentity, chartVersionRecord, preferVersion, principalCharts } from './chart-versions.js';
 import { manifest } from './manifest.js';
-import { ARTIST_EXPORT_ACTIONS, artistExport, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
+import { ARTIST_ANALYSIS_ACTION, ARTIST_EXPORT_ACTIONS, artistAnalysisExport, artistExport, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
 import { ARTIST_SIMILARITY_FILE, MAX_ARTIST_SIMILARITY_BYTES, parseArtistSimilarity } from './artist-similarity.js';
 import { CATALOGS } from './data/catalogs.js';
 import { categorizeListing, listCatalog, maximumChartViews, searchMetadataIndex, paginate } from './catalog.js';
@@ -38,6 +38,7 @@ const ACTIONS = [
   { id: 'update', label: 'Update catalogue', group: REMOTE_IMPORT, receives: ['sources', 'certificate', 'certificatePassphrase'] },
   { id: 'delete', label: 'Delete downloaded source', variant: 'danger', group: LIBRARY, receives: ['deleteSource'] },
   ...ARTIST_EXPORT_ACTIONS.map(({ id, label }) => ({ id, label, group: LIBRARY, variant: 'secondary', receives: [] })),
+  { id: ARTIST_ANALYSIS_ACTION.id, label: ARTIST_ANALYSIS_ACTION.label, group: LIBRARY, variant: 'secondary', receives: [] },
 ];
 let library;
 let baseUrl;
@@ -279,6 +280,21 @@ export function createTab(host) {
       return { status: 'info', body: `${total} downloaded charts` };
     },
     async run(actionId, values) {
+      if (actionId === ARTIST_ANALYSIS_ACTION.id) {
+        const [entries, profiles] = await Promise.all([library.searchEntries(), library.listSimilarityProfiles()]);
+        const report = artistAnalysisExport(entries, profiles, baseUrl);
+        const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+        try {
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'peekmosaic-artist-analysis.v1.json';
+          link.click();
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(url), 0);
+        }
+        const withPortrait = report.artists.filter(({ imageUrl }) => imageUrl).length;
+        return { status: 'success', body: `JSON prepared for ${report.artists.length} artists. ${withPortrait} with portrait URLs.` };
+      }
       if (ARTIST_EXPORT_ACTIONS.some(({ id }) => id === actionId)) {
         const favorites = host?.services.use({ id: FAVORITE_CHARTS_SERVICE, methods: [{ id: 'listUrls' }] });
         return copyArtists(actionId === 'copy-artists-by-views', favorites);

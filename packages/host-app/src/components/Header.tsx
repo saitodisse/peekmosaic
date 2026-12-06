@@ -2,6 +2,7 @@ import type { AddonInstance } from "@addons-poc/protocol";
 import { useEffect, useRef, useState } from "react";
 import { brandEyesAt, type BrandAudioConfig, type BrandEyes } from "../brand-audio";
 import { Link, ROUTES } from "../router";
+import type { FeaturedMeeting } from "../repertorio-integration";
 
 const BRAND_EYE_IMAGES = {
   od: { light: "/logos/peek-olhos-light.svg", dark: "/logos/peek-olhos-dark.svg" },
@@ -16,6 +17,7 @@ interface HeaderProps {
   activePage?: 'home' | 'favorites' | 'settings';
   searchLabel?: string;
   brandAudio?: BrandAudioConfig | null;
+  featuredMeeting?: FeaturedMeeting | null;
   onSearchValueChange: (value: string) => void;
   onSearch: (value: string) => void;
   onClearSearch: () => void;
@@ -31,6 +33,7 @@ export function Header({
   activePage,
   searchLabel = "Buscar música ou artista",
   brandAudio,
+  featuredMeeting,
   onSearchValueChange,
   onSearch,
   onClearSearch,
@@ -145,6 +148,10 @@ export function Header({
 
         <div className="host-header-actions">
           <nav aria-label="Navegação principal" className="host-header-nav">
+            {featuredMeeting && <a className="host-header-link host-header-featured" href={featuredMeeting.rankingUrl}
+              aria-label={`Ranking do encontro: ${featuredMeeting.name}`} title={featuredMeeting.name}>
+              Encontro <span aria-hidden="true">↗</span>
+            </a>}
             <Link to={ROUTES.home} className="host-header-link" aria-current={activePage === 'home' ? 'page' : undefined}>Início</Link>
             <Link to={ROUTES.favorites} className="host-header-link" aria-current={activePage === 'favorites' ? 'page' : undefined}>
               <span aria-hidden="true">☆</span> Favoritas

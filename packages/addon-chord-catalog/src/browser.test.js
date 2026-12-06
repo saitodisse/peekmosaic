@@ -6,6 +6,7 @@ import { createMetadataSearchEntry } from './catalog.js';
 import { chartVersionRecord } from './chart-versions.js';
 import { sha256 } from './source-import.js';
 import { readFile } from 'node:fs/promises';
+import { resolveObjectURL } from 'node:buffer';
 
 describe('chord catalogue browser tab', () => {
   it('matches the public runtime field and action contract', () => {
@@ -32,12 +33,62 @@ const stored = vi.hoisted(() => ({
   list: vi.fn(), summaries: vi.fn(), searchEntries: vi.fn(), getChartsByIds: vi.fn(), getChartVersions: vi.fn(),
   remove: vi.fn(), put: vi.fn(), putArtistSimilarity: vi.fn(), getArtistSimilarity: vi.fn(), listSimilarityArtists: vi.fn(), getArtistRelations: vi.fn(),
   hasArtistRelations: vi.fn(), countArtistRelations: vi.fn(),
+  listSimilarityProfiles: vi.fn(),
 }));
 vi.mock('./library-store.js', () => ({
   createLibraryStore: () => stored,
 }));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('downloads local song titles, artist portraits and the ten highest scored neighbors', async () => {
+  const matrixPortrait = 'https://cdn.example.com/neighbor.jpg';
+  const chartPortrait = 'https://s2.sscdn.co/letras/360x360/fotos/artist.jpg';
+  const neighbors = Array.from({ length: 12 }, (_, i) => ({
+    slug: `neighbor-${i}`, name: `Neighbor ${i}`, similarity: i * 5,
+  }));
+  stored.listSimilarityProfiles.mockResolvedValue([
+    { slug: 'artist', name: 'Artist', related: neighbors },
+    ...neighbors.map(({ slug, name }) => ({
+      slug, name, related: [], ...(slug === 'neighbor-11' ? { imageUrl: matrixPortrait } : {}),
+    })),
+  ]);
+  const principal = {
+    id: 'main', title: 'Canção', sourceId: 'artist-portal-scraper',
+    sourceUrl: 'https://www.cifraclub.com.br/artist/cancao/',
+    artist: { slug: 'artist', name: 'Artist' },
+  };
+  stored.searchEntries.mockResolvedValue([
+    principal,
+    { ...principal, id: 'version', title: 'Canção (versão)', sourceUrl: principal.sourceUrl + 'simplificada.html', imageUrl: chartPortrait },
+    { ...principal, id: 'duplicate', title: 'CANÇÃO', sourceId: undefined },
+    { id: 'local', title: 'Outra música', artist: { name: 'Local', image: 'http://localhost:5280/portrait.jpg' },
+      album: { coverImage: 'https://cdn.example.com/album.jpg' } },
+    { id: 'uncredited', title: 'Sem crédito' },
+  ].map(createMetadataSearchEntry));
+  vi.stubGlobal('location', { origin: 'http://localhost:5280' });
+  let download;
+  const link = { click: vi.fn(() => { download = resolveObjectURL(link.href); }) };
+  vi.stubGlobal('document', { createElement: vi.fn(() => link) });
+  await setup({ registerService: vi.fn() });
+
+  expect(await createTab().run('export-artist-analysis', {})).toMatchObject({
+    status: 'success', body: expect.stringContaining('2 with portrait URLs'),
+  });
+  expect(link.download).toBe('peekmosaic-artist-analysis.v1.json');
+  expect(download.type).toBe('application/json');
+  const { schemaVersion, artists, uncreditedSongTitles } = JSON.parse(await download.text());
+  expect(schemaVersion).toBe(1);
+  expect(uncreditedSongTitles).toEqual(['Sem crédito']);
+  const byId = new Map(artists.map((artist) => [artist.id, artist]));
+  expect(byId.get('artist')).toMatchObject({ songTitles: ['Canção'], imageUrl: chartPortrait });
+  expect(byId.get('neighbor-11')).toMatchObject({ songTitles: [], imageUrl: matrixPortrait });
+  expect(byId.get('artist').related).toEqual(neighbors.slice(2).reverse().map(({ slug, similarity }, i) => ({
+    artistId: slug, rank: i + 1, similarity, imageUrl: byId.get(slug).imageUrl,
+  })));
+  for (const { slug } of neighbors) expect(byId.get(slug).songTitles).toEqual([]);
+  expect(byId.get('name:local')).toMatchObject({ slug: null, songTitles: ['Outra música'], related: [], imageUrl: null });
+});
 
 it('imports loose pairs by relative path and updates individual versions without losing their siblings', async () => {
   const principalUrl = 'https://www.cifraclub.com.br/artist/song/';
@@ -153,7 +204,8 @@ it('reopens a saved scraper version after its source root changes', async () => 
 it('imports similarity independently of the relationship profile used by chart pages', async () => {
   const dataset = {
     schemaVersion: 1, kind: 'artist-similarity', catalogue: 'artist-portal-scraper',
-    artists: [{ slug: 'artist', name: 'Artist' }, { slug: 'other', name: 'Other' }, { slug: 'third', name: 'Third' }],
+    artists: [{ slug: 'artist', name: 'Artist', imageUrl: 'https://cdn.example.com/artist.jpg' },
+      { slug: 'other', name: 'Other' }, { slug: 'third', name: 'Third' }],
     pairs: [
       { a: 'artist', b: 'other', status: 'scored', similarity: 80 },
       { a: 'third', b: 'artist', status: 'scored', similarity: 40 },
@@ -184,6 +236,7 @@ it('imports similarity independently of the relationship profile used by chart p
     artistRelations: JSON.stringify([{ name: 'artist-similarity.v1.json', url: 'blob:similarity' }]),
   });
   expect(response.body).toContain('artist-similarity.v1.json: 3 artists and 2 scored pairs');
+  expect(stored.putArtistSimilarity.mock.lastCall[0][0].imageUrl).toBe(dataset.artists[0].imageUrl);
   const openedUrl = new URL('./text/chart/song/content.json', import.meta.url).href;
   const opened = JSON.parse((await request({ url: openedUrl })).body);
   const storedRecord = await request({ url: opened.localChartRecordUrl });

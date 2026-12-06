@@ -1,6 +1,6 @@
 import { defineAddonManifest } from '@addons-poc/protocol';
 import { CATALOGS } from './data/catalogs.js';
-import { ARTIST_EXPORT_ACTIONS, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
+import { ARTIST_ANALYSIS_ACTION, ARTIST_EXPORT_ACTIONS, FAVORITE_CHARTS_SERVICE } from './artist-export.js';
 
 /**
  * Chord-chart catalogue manifest.
@@ -309,6 +309,7 @@ export const manifest = defineAddonManifest({
         ...ARTIST_EXPORT_ACTIONS.map((action) => ({
           ...action, receives: [], returns: payload('Clipboard copy report.', object('Tab response.', 'public', {})),
         })),
+        { ...ARTIST_ANALYSIS_ACTION, receives: [], returns: payload('JSON export report.', object('Tab response.', 'public', {})) },
       ],
     },
     state: [

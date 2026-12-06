@@ -1,3 +1,5 @@
+import { publicUrl } from './source-page.js';
+
 export const ARTIST_SIMILARITY_FILE = 'artist-similarity.v1.json';
 export const MAX_ARTIST_SIMILARITY_BYTES = 128 * 1024 * 1024;
 
@@ -15,7 +17,8 @@ export function parseArtistSimilarity(bytes) {
       || typeof artist.name !== 'string' || !artist.name.trim() || profiles.has(artist.slug)) {
       throw new Error('Invalid or duplicate artist.');
     }
-    profiles.set(artist.slug, { slug: artist.slug, name: artist.name.trim(), related: [] });
+    const imageUrl = publicUrl(artist.imageUrl);
+    profiles.set(artist.slug, { slug: artist.slug, name: artist.name.trim(), ...(imageUrl ? { imageUrl } : {}), related: [] });
   }
 
   const seen = new Set();
