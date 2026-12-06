@@ -29,6 +29,20 @@ describe('persistent source library', () => {
     expect([...preview]).toHaveLength(100);
   });
 
+  it('exports lyrics from charts with invisible prefixes and chord notation from the catalog', async () => {
+    const store = createLibraryStore(new IDBFactory());
+    await store.put({ root: 'file:///examples/', charts: [{
+      id: 'chart', title: 'Example',
+      text: '\u200b[Tab - Intro]\r\n\u200bParte 1 de 2\r\n\u200be|---0---|\r\n\r\n'
+        + '\u200bF7M\r\n\u200bE A E\r\n\u200bAm6 E9-/G# Gm7\r\nE7(13–) F7M/A Eb7M/G\r\n'
+        + '\u200bA jane___la abriu\r\n\u200b(Bb) E mais C#m7 uma vez\r\n\r\n'
+        + '\u200bUm refrão Bb7M, Dm7 F#m7',
+    }] });
+
+    expect((await store.songAnalysisPreviews(new Set(['chart']))).get('chart'))
+      .toBe('A janela abriu\nE mais uma vez\nUm refrão');
+  });
+
   it('imports relationships with a source and overwrites them independently of charts', async () => {
     const indexedDB = new IDBFactory();
     const store = createLibraryStore(indexedDB);

@@ -1,14 +1,28 @@
 import { hideTablature, isTablatureContent } from './hideTablature';
 import { tokenizeRawLine } from './parser/tokenizeRawLine';
 
+function tokenizeLyricsLine(line: string) {
+  return tokenizeRawLine(line).flatMap((token) => {
+    if (token.kind !== 'LyricToken') return [token];
+
+    const normalized = token.text.replace(/[–—−]/gu, '-').replace(/[,;.!]+$/u, '');
+    if (normalized === token.text || /^[AE]$/u.test(normalized)) return [token];
+
+    const tokens = tokenizeRawLine(normalized);
+    return tokens.some(({ kind }) => kind === 'ChordToken')
+      && tokens.every(({ kind }) => kind !== 'LyricToken') ? tokens : [token];
+  });
+}
+
 export function extractLyricsPreview(body: string, limit = 100): string {
   const lines: string[] = [];
   let length = 0;
+  const normalizedBody = body.replace(/[\u200B\u2060\uFEFF_]/gu, '');
 
-  for (const raw of hideTablature(body).split('\n')) {
+  for (const raw of hideTablature(normalizedBody).split('\n')) {
     const content = raw.replace(/\[[^\]]*\]/gu, '').trim();
     if (!content || isTablatureContent(content) || /^(?:#|\/\/|\([^)]*\)$)/u.test(content)) continue;
-    const tokens = tokenizeRawLine(content
+    const tokens = tokenizeLyricsLine(content
       .replace(/:?\|+:?/gu, ' ')
       .replace(/(?:^|\s+)(?:[↑↓]+|\(?\d+\s*[x×]\)?)\s*$/giu, ''));
     if (!tokens.some(({ kind, text }) => kind === 'LyricToken' && /\p{L}/u.test(text))) continue;
