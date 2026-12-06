@@ -285,15 +285,18 @@ export function createTab(host) {
         const [entries, profiles] = await Promise.all([
           library.searchEntries(), library.listSimilarityProfiles(),
         ]);
+        const principalIds = new Set(principalCharts(entries, (entry) => entry.version)
+          .filter(({ version }) => !version || version.principal)
+          .map(({ id }) => id));
         reportProgress?.({ label: 'Extracting lyrics…', value: 0 });
         let lastProgress = 0;
-        const previews = await library.songAnalysisPreviews((processed) => {
+        const previews = await library.songAnalysisPreviews(principalIds, (processed) => {
           const now = performance.now();
           if (!reportProgress || now - lastProgress < 80) return;
           lastProgress = now;
           reportProgress({
             label: `Extracting lyrics · ${processed.toLocaleString()} charts processed`,
-            value: entries.length ? Math.min(processed / entries.length, 1) : undefined,
+            value: principalIds.size ? Math.min(processed / principalIds.size, 1) : undefined,
           });
         });
         reportProgress?.({ label: 'Preparing the JSON…', value: 1 });

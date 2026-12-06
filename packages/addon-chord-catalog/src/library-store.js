@@ -243,7 +243,8 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
     });
   }
 
-  function songAnalysisPreviews(onProcessed) {
+  function songAnalysisPreviews(principalIds, onProcessed) {
+    if (!principalIds.size) return Promise.resolve(new Map());
     return execute('readonly', (sources, chunks) => {
       const previews = new Map();
       let processed = 0;
@@ -253,10 +254,11 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
           const cursor = request.result;
           if (!cursor) return;
           for (const chart of cursor.value.charts ?? []) {
+            if (!principalIds.has(chart.id)) continue;
+            processed++;
             const preview = extractLyricsPreview(chart.text);
             if (preview) previews.set(chart.id, preview);
           }
-          processed += cursor.value.charts?.length ?? 0;
           onProcessed?.(processed);
           cursor.continue();
         };

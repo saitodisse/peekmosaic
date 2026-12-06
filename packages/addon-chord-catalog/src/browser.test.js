@@ -55,7 +55,8 @@ it('downloads song details, artist portraits and the ten highest scored neighbor
     })),
   ]);
   stored.songAnalysisPreviews.mockResolvedValue(new Map([
-    ['main', 'Um verso de teste'], ['version', 'Outra prévia'], ['uncredited', 'Faixa sem artista'],
+    ['main', 'Um verso de teste'], ['version', 'Outra prévia'], ['missing-main-alt', 'Outra versão'],
+    ['instrumental-alt', 'Verso que não pertence à principal'], ['uncredited', 'Faixa sem artista'],
   ]));
   const principal = {
     statistics: { allTimeViews: 90 },
@@ -66,6 +67,9 @@ it('downloads song details, artist portraits and the ten highest scored neighbor
   stored.searchEntries.mockResolvedValue([
     principal,
     { ...principal, id: 'version', title: 'Canção (versão)', sourceUrl: principal.sourceUrl + 'simplificada.html', imageUrl: chartPortrait, statistics: { allTimeViews: 120 } },
+    { ...principal, id: 'missing-main-alt', title: 'Só alternativa', sourceUrl: 'https://www.cifraclub.com.br/artist/alternate/simplificada.html' },
+    { ...principal, id: 'instrumental', title: 'Instrumental', sourceUrl: 'https://www.cifraclub.com.br/artist/instrumental/' },
+    { ...principal, id: 'instrumental-alt', title: 'Instrumental (versão)', sourceUrl: 'https://www.cifraclub.com.br/artist/instrumental/simplificada.html' },
     { ...principal, id: 'duplicate', title: 'CANÇÃO', sourceId: undefined, statistics: { allTimeViews: 100 } },
     { id: 'local', title: 'Outra música', artist: { name: 'Local', image: 'http://localhost:5280/portrait.jpg' },
       album: { coverImage: 'https://cdn.example.com/album.jpg' } },
@@ -82,6 +86,9 @@ it('downloads song details, artist portraits and the ten highest scored neighbor
     status: 'success', body: expect.stringContaining('2 with portrait URLs'),
   });
   expect(progress.mock.calls.map(([update]) => update.value)).toEqual([undefined, 0, 1]);
+  expect(stored.songAnalysisPreviews).toHaveBeenCalledWith(
+    new Set(['main', 'instrumental', 'duplicate', 'local', 'uncredited']), expect.any(Function),
+  );
   expect(link.download).toBe('peekmosaic-artist-analysis.v1.json');
   expect(download.type).toBe('application/json');
   const { schemaVersion, artists, uncreditedSongTitles, uncreditedSongDetails } = JSON.parse(await download.text());
@@ -90,8 +97,12 @@ it('downloads song details, artist portraits and the ten highest scored neighbor
   expect(uncreditedSongDetails).toEqual({ 'Sem crédito': { lyricsPreview: 'Faixa sem artista' } });
   const byId = new Map(artists.map((artist) => [artist.id, artist]));
   expect(byId.get('artist')).toMatchObject({
-    songTitles: ['Canção'], imageUrl: chartPortrait,
-    songDetails: { 'Canção': { allTimeViews: 120, lyricsPreview: 'Um verso de teste' } },
+    songTitles: ['Canção', 'Instrumental', 'Só alternativa'], imageUrl: chartPortrait,
+    songDetails: {
+      'Canção': { allTimeViews: 120, lyricsPreview: 'Um verso de teste' },
+      'Instrumental': { lyricsPreview: '' },
+      'Só alternativa': { lyricsPreview: '' },
+    },
   });
   expect(byId.get('neighbor-11')).toMatchObject({ songTitles: [], imageUrl: matrixPortrait });
   expect(byId.get('artist').related).toEqual(neighbors.slice(2).reverse().map(({ slug, similarity }, i) => ({

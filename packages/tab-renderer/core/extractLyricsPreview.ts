@@ -4,29 +4,24 @@ import { tokenizeRawLine } from './parser/tokenizeRawLine';
 export function extractLyricsPreview(body: string, limit = 100): string {
   const lines: string[] = [];
   let length = 0;
-  let stanzaBreak = false;
 
   for (const raw of hideTablature(body).split('\n')) {
-    if (!raw.trim()) {
-      stanzaBreak = lines.length > 0;
-      continue;
-    }
-    if (isTablatureContent(raw) || /^\s*(?:#|\/\/)/u.test(raw)) continue;
-    const tokens = tokenizeRawLine(raw.replace(/\[[^\]]*\]/gu, ''));
+    const content = raw.replace(/\[[^\]]*\]/gu, '').trim();
+    if (!content || isTablatureContent(content) || /^(?:#|\/\/|\([^)]*\)$)/u.test(content)) continue;
+    const tokens = tokenizeRawLine(content
+      .replace(/:?\|+:?/gu, ' ')
+      .replace(/(?:^|\s+)(?:[↑↓]+|\(?\d+\s*[x×]\)?)\s*$/giu, ''));
     if (!tokens.some(({ kind, text }) => kind === 'LyricToken' && /\p{L}/u.test(text))) continue;
     const line = tokens
       .filter(({ kind, text }) => kind === 'LyricToken' || kind === 'SpaceToken'
-        || (kind === 'ChordToken' && /^[A-G]$/u.test(text)))
+        || (kind === 'ChordToken' && /^[AE]$/u.test(text)))
       .map(({ text }) => text)
       .join('')
-      .replace(/(?:\|+|\s+[↑↓]+|\s+\(?\d+\s*[x×]\)?\s*$)/giu, ' ')
       .replace(/\s+/gu, ' ')
       .trim();
     if (!line) continue;
-    length += (lines.length ? 1 : 0) + (stanzaBreak ? 1 : 0) + Array.from(line).length;
-    if (stanzaBreak) lines.push('');
+    length += (lines.length ? 1 : 0) + Array.from(line).length;
     lines.push(line);
-    stanzaBreak = false;
     if (length >= limit) break;
   }
 

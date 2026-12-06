@@ -18,10 +18,12 @@ describe('persistent source library', () => {
     const store = createLibraryStore(new IDBFactory());
     await store.put({ root: 'file:///examples/', charts: [{
       id: 'chart', title: 'Example',
-      text: '[Tab - Intro]\nParte 1 de 2\nD7(4/9) D7(9-) G7M\ne|-----0---|\n\n[Verse]\n[C]Primeiro verso\nG7 Cmaj7\nE mais ' + '🎵'.repeat(110),
-    }] });
+      text: '[Tab - Intro]\nParte 1 de 2\nD7(4/9) D7(9-) G7M\n|: A E :| (2x)\ne|-----0---|\n\n[Verse]\n[C]Primeiro verso\n\nParte 2 de 2\n(Dedilhado do Ritmo Padrão)\n(Bb)\nBb\n(Bb) E mais ' + '🎵'.repeat(110),
+    }, { id: 'alternate', title: 'Example', text: 'Versão alternativa' }] });
     const progress = [];
-    const preview = (await store.songAnalysisPreviews((count) => progress.push(count))).get('chart');
+    const previews = await store.songAnalysisPreviews(new Set(['chart']), (count) => progress.push(count));
+    expect(previews.has('alternate')).toBe(false);
+    const preview = previews.get('chart');
     expect(progress.at(-1)).toBe(1);
     expect(preview).toBe('Primeiro verso\nE mais ' + '🎵'.repeat(78));
     expect([...preview]).toHaveLength(100);
