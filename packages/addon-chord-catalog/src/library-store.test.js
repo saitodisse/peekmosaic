@@ -14,6 +14,17 @@ describe('persistent source library', () => {
     expect(await store.listSimilarityProfiles()).toEqual(profiles);
   });
 
+  it('reads lyric previews from stored charts without chords or section headings', async () => {
+    const store = createLibraryStore(new IDBFactory());
+    await store.put({ root: 'file:///examples/', charts: [{
+      id: 'chart', title: 'Example',
+      text: '[Intro]\nC  G/B  Am7\ne|-----0---|\n\n[Verse]\n[C]Primeiro verso\nG7  Cmaj7\n' + '🎵'.repeat(110),
+    }] });
+    const preview = (await store.songAnalysisPreviews()).get('chart');
+    expect(preview).toBe('Primeiro verso\n' + '🎵'.repeat(85));
+    expect([...preview]).toHaveLength(100);
+  });
+
   it('imports relationships with a source and overwrites them independently of charts', async () => {
     const indexedDB = new IDBFactory();
     const store = createLibraryStore(indexedDB);

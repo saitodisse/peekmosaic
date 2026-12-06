@@ -545,7 +545,12 @@ scores have empty lists for those fields. Both the artist and each related
 entry have an `imageUrl` with the public portrait URL from the catalogue or
 similarity metadata when available. The value is `null` when a portrait is
 unavailable, and the download report shows how many artists have portrait URLs.
-Titles without an artist are listed in `uncreditedSongTitles`.
+Titles without an artist are listed in `uncreditedSongTitles`. The
+`songDetails` and `uncreditedSongDetails` maps are keyed by the exported title.
+Each entry can include `allTimeViews` (the highest recorded count across local
+versions) and `lyricsPreview` (up to the first 100 characters of lyrics in the
+local chart, with line breaks and without chord or section annotations).
+Missing views and previews are omitted.
 
 Use **Sort by** in the main catalogue, search results, or an artist list to rank charts
 by all-time views, list appearances, or the number of distinct imported versions,

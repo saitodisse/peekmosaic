@@ -34,6 +34,7 @@ const stored = vi.hoisted(() => ({
   remove: vi.fn(), put: vi.fn(), putArtistSimilarity: vi.fn(), getArtistSimilarity: vi.fn(), listSimilarityArtists: vi.fn(), getArtistRelations: vi.fn(),
   hasArtistRelations: vi.fn(), countArtistRelations: vi.fn(),
   listSimilarityProfiles: vi.fn(),
+  songAnalysisPreviews: vi.fn(),
 }));
 vi.mock('./library-store.js', () => ({
   createLibraryStore: () => stored,
@@ -41,7 +42,7 @@ vi.mock('./library-store.js', () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('downloads local song titles, artist portraits and the ten highest scored neighbors', async () => {
+it('downloads song details, artist portraits and the ten highest scored neighbors', async () => {
   const matrixPortrait = 'https://cdn.example.com/neighbor.jpg';
   const chartPortrait = 'https://s2.sscdn.co/letras/360x360/fotos/artist.jpg';
   const neighbors = Array.from({ length: 12 }, (_, i) => ({
@@ -53,15 +54,19 @@ it('downloads local song titles, artist portraits and the ten highest scored nei
       slug, name, related: [], ...(slug === 'neighbor-11' ? { imageUrl: matrixPortrait } : {}),
     })),
   ]);
+  stored.songAnalysisPreviews.mockResolvedValue(new Map([
+    ['main', 'Um verso de teste'], ['version', 'Outra prévia'], ['uncredited', 'Faixa sem artista'],
+  ]));
   const principal = {
+    statistics: { allTimeViews: 90 },
     id: 'main', title: 'Canção', sourceId: 'artist-portal-scraper',
     sourceUrl: 'https://www.cifraclub.com.br/artist/cancao/',
     artist: { slug: 'artist', name: 'Artist' },
   };
   stored.searchEntries.mockResolvedValue([
     principal,
-    { ...principal, id: 'version', title: 'Canção (versão)', sourceUrl: principal.sourceUrl + 'simplificada.html', imageUrl: chartPortrait },
-    { ...principal, id: 'duplicate', title: 'CANÇÃO', sourceId: undefined },
+    { ...principal, id: 'version', title: 'Canção (versão)', sourceUrl: principal.sourceUrl + 'simplificada.html', imageUrl: chartPortrait, statistics: { allTimeViews: 120 } },
+    { ...principal, id: 'duplicate', title: 'CANÇÃO', sourceId: undefined, statistics: { allTimeViews: 100 } },
     { id: 'local', title: 'Outra música', artist: { name: 'Local', image: 'http://localhost:5280/portrait.jpg' },
       album: { coverImage: 'https://cdn.example.com/album.jpg' } },
     { id: 'uncredited', title: 'Sem crédito' },
@@ -77,11 +82,15 @@ it('downloads local song titles, artist portraits and the ten highest scored nei
   });
   expect(link.download).toBe('peekmosaic-artist-analysis.v1.json');
   expect(download.type).toBe('application/json');
-  const { schemaVersion, artists, uncreditedSongTitles } = JSON.parse(await download.text());
+  const { schemaVersion, artists, uncreditedSongTitles, uncreditedSongDetails } = JSON.parse(await download.text());
   expect(schemaVersion).toBe(1);
   expect(uncreditedSongTitles).toEqual(['Sem crédito']);
+  expect(uncreditedSongDetails).toEqual({ 'Sem crédito': { lyricsPreview: 'Faixa sem artista' } });
   const byId = new Map(artists.map((artist) => [artist.id, artist]));
-  expect(byId.get('artist')).toMatchObject({ songTitles: ['Canção'], imageUrl: chartPortrait });
+  expect(byId.get('artist')).toMatchObject({
+    songTitles: ['Canção'], imageUrl: chartPortrait,
+    songDetails: { 'Canção': { allTimeViews: 120, lyricsPreview: 'Um verso de teste' } },
+  });
   expect(byId.get('neighbor-11')).toMatchObject({ songTitles: [], imageUrl: matrixPortrait });
   expect(byId.get('artist').related).toEqual(neighbors.slice(2).reverse().map(({ slug, similarity }, i) => ({
     artistId: slug, rank: i + 1, similarity, imageUrl: byId.get(slug).imageUrl,

@@ -281,8 +281,10 @@ export function createTab(host) {
     },
     async run(actionId, values) {
       if (actionId === ARTIST_ANALYSIS_ACTION.id) {
-        const [entries, profiles] = await Promise.all([library.searchEntries(), library.listSimilarityProfiles()]);
-        const report = artistAnalysisExport(entries, profiles, baseUrl);
+        const [entries, profiles, previews] = await Promise.all([
+          library.searchEntries(), library.listSimilarityProfiles(), library.songAnalysisPreviews(),
+        ]);
+        const report = artistAnalysisExport(entries, profiles, baseUrl, previews);
         const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
         try {
           const link = document.createElement('a');

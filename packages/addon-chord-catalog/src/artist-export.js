@@ -7,7 +7,7 @@ export const FAVORITE_CHARTS_SERVICE = 'peekmosaic.favorite-charts';
 export const ARTIST_ANALYSIS_ACTION = {
   id: 'export-artist-analysis',
   label: 'Download artists, songs and similarity (JSON)',
-  description: 'Downloads the local catalogue, artist portraits where available, and up to ten scored similarity links per artist as JSON.',
+  description: 'Downloads the local catalogue with views and lyric previews, artist portraits where available, and up to ten scored similarity links per artist as JSON.',
 };
 
 export const ARTIST_EXPORT_ACTIONS = [
@@ -32,7 +32,23 @@ function exportPortrait(value, baseUrl) {
   return href;
 }
 
-export function artistAnalysisExport(entries, profiles, baseUrl) {
+function mergeSongDetails(previous, next) {
+  return {
+    allTimeViews: Math.max(previous?.allTimeViews ?? -1, next.allTimeViews ?? -1),
+    lyricsPreview: previous?.lyricsPreview || next.lyricsPreview,
+  };
+}
+
+function songDetailsByTitle(songs) {
+  return Object.fromEntries([...songs.values()]
+    .filter(({ details }) => details.allTimeViews >= 0 || details.lyricsPreview)
+    .map(({ title, details }) => [title, {
+      ...(details.allTimeViews >= 0 ? { allTimeViews: details.allTimeViews } : {}),
+      ...(details.lyricsPreview ? { lyricsPreview: details.lyricsPreview } : {}),
+    }]));
+}
+
+export function artistAnalysisExport(entries, profiles, baseUrl, previews = new Map()) {
   const artists = new Map();
   const uncreditedSongTitles = new Map();
   for (const { slug, name, imageUrl, related } of profiles) {
@@ -59,24 +75,45 @@ export function artistAnalysisExport(entries, profiles, baseUrl) {
     }, baseUrl));
   }
 
+  const workDetails = new Map();
+  for (const { version, id, statistics } of entries) {
+    if (!version) continue;
+    const views = statistics?.allTimeViews;
+    workDetails.set(version.work, mergeSongDetails(workDetails.get(version.work), {
+      allTimeViews: Number.isSafeInteger(views) && views >= 0 ? views : undefined,
+      lyricsPreview: previews.get(id),
+    }));
+  }
+
   for (const entry of principalCharts(entries, (entry) => entry.version)) {
     const title = entry.title.trim();
     if (!title) continue;
     const key = title.normalize('NFC').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ');
     const songTitles = artists.get(analysisArtistId(entry))?.songTitles ?? uncreditedSongTitles;
-    if (!songTitles.has(key)) songTitles.set(key, title);
+    const previous = songTitles.get(key);
+    const views = entry.statistics?.allTimeViews;
+    const details = mergeSongDetails({
+      ...workDetails.get(entry.version?.work),
+      lyricsPreview: previews.get(entry.id) || workDetails.get(entry.version?.work)?.lyricsPreview,
+    }, { allTimeViews: Number.isSafeInteger(views) && views >= 0 ? views : undefined });
+    songTitles.set(key, {
+      title: previous?.title ?? title,
+      details: mergeSongDetails(previous?.details, details),
+    });
   }
 
   return {
     schemaVersion: 1,
     kind: 'peekmosaic-artist-analysis',
     similarityLimit: SIMILARITY_LIMIT,
-    uncreditedSongTitles: [...uncreditedSongTitles.values()].sort(alphabetic.compare),
+    uncreditedSongTitles: [...uncreditedSongTitles.values()].map(({ title }) => title).sort(alphabetic.compare),
+    uncreditedSongDetails: songDetailsByTitle(uncreditedSongTitles),
     artists: [...artists.values()]
       .sort((a, b) => alphabetic.compare(a.name, b.name) || a.id.localeCompare(b.id, 'en'))
       .map(({ songTitles, related, ...artist }) => ({
         ...artist,
-        songTitles: [...songTitles.values()].sort(alphabetic.compare),
+        songTitles: [...songTitles.values()].map(({ title }) => title).sort(alphabetic.compare),
+        songDetails: songDetailsByTitle(songTitles),
         related: related.map((link) => ({ ...link, imageUrl: artists.get(link.artistId)?.imageUrl ?? null })),
       })),
   };
