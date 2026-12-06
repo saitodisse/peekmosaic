@@ -1,10 +1,10 @@
 // Ported from @achorde/tab-renderer@0.8.5 (MIT). See PROVENANCE.md.
 /* eslint-disable react-refresh/only-export-components */
 import { useMemo } from "react";
-import { parseTab } from "../core/parseTab";
-import { prepareSongFromParsedTab } from "../core/prepareSongFromParsedTab";
-import { transposeParsedTab } from "../core/transposeParsedTab";
-import { DEFAULT_TAB_STYLE, type PreparedSong, type TabStyleConfig } from "../core/preparedTypes";
+import { parseTab } from "../../../../tab-renderer/core/parseTab";
+import { prepareSongFromParsedTab } from "../../../../tab-renderer/core/prepareSongFromParsedTab";
+import { transposeParsedTab } from "../../../../tab-renderer/core/transposeParsedTab";
+import { DEFAULT_TAB_STYLE, type PreparedSong, type TabStyleConfig } from "../../../../tab-renderer/core/preparedTypes";
 import { TabRoot } from "./TabRoot";
 import { TabSection } from "./TabSection";
 import type { TabProps } from "./types";

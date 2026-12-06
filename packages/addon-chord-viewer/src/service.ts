@@ -6,7 +6,7 @@
  * identifier without importing this package.
  */
 import { renderChart, type RenderRequest, type RenderedChart } from './render-chart';
-import { parseTab, summarizeParsedTab, type ParsedTabSummary } from './tab-renderer/core';
+import { parseTab, summarizeParsedTab, type ParsedTabSummary } from '../../tab-renderer/core';
 
 export interface ParseRequest {
   text: string;

@@ -1,5 +1,6 @@
 import { chartVersionRecord, LOCAL_SCRAPER_ROOT } from './chart-versions.js';
-import { createMetadataSearchEntry, lyricsPreview } from './catalog.js';
+import { createMetadataSearchEntry } from './catalog.js';
+import { extractLyricsPreview } from '../../tab-renderer/core/extractLyricsPreview';
 import { publicUrl, sourcePageMetadata, sourceVideos } from './source-page.js';
 
 export const LIBRARY_DATABASE = 'addons:state:chord-catalog:v1';
@@ -242,18 +243,21 @@ export function createLibraryStore(indexedDB = globalThis.indexedDB) {
     });
   }
 
-  function songAnalysisPreviews() {
+  function songAnalysisPreviews(onProcessed) {
     return execute('readonly', (sources, chunks) => {
       const previews = new Map();
+      let processed = 0;
       for (const store of [sources, chunks]) {
         const request = store.openCursor();
         request.onsuccess = () => {
           const cursor = request.result;
           if (!cursor) return;
           for (const chart of cursor.value.charts ?? []) {
-            const preview = lyricsPreview(chart.text);
+            const preview = extractLyricsPreview(chart.text);
             if (preview) previews.set(chart.id, preview);
           }
+          processed += cursor.value.charts?.length ?? 0;
+          onProcessed?.(processed);
           cursor.continue();
         };
       }

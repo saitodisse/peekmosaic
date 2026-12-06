@@ -1,5 +1,5 @@
-import { tokenizeRawLine } from './tab-renderer/core/parser/tokenizeRawLine';
-import type { ParsedTab, ParsedTabLine, ParsedTabToken } from './tab-renderer/core/types';
+import { tokenizeRawLine } from '../../tab-renderer/core/parser/tokenizeRawLine';
+import type { ParsedTab, ParsedTabLine, ParsedTabToken } from '../../tab-renderer/core/types';
 
 /** Keep source columns where possible and make room for the displayed symbols. */
 function spaceChordLine(line: ParsedTabLine, lyric: string) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hideTablature } from './hideTablature';
-import { parseTab } from './parseTab';
+import { hideTablature } from '../../../tab-renderer/core/hideTablature';
+import { parseTab } from '../../../tab-renderer/core/parseTab';
 
 const ARM = ['E|----8-8-----7-7----------12---------------| ', 'B|-----------------------------12----12-----| ', 'G|-----------------------------------12-----| ', 'D|-0-------0--------------------------------| ', 'A|------------------------------------------| ', 'E|------------------------------------------| '].join('\n');
 const VERSE = '[Primeira Parte]\n\n     Em  Em/F#    G\nMeu coração tá batendo\n   Em      Em/F#       G\nComo quem diz não tem jeito';

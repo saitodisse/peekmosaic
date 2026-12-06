@@ -1,6 +1,6 @@
 // Ported from @achorde/tab-renderer@0.8.5 (MIT). See PROVENANCE.md.
 import type { CSSProperties } from "react";
-import type { TabStyleConfig } from "../../core/preparedTypes";
+import type { TabStyleConfig } from "../../../../../tab-renderer/core/preparedTypes";
 
 export function getChordSpanStyle({
   chordText,

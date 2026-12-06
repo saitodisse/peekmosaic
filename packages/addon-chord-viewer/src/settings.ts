@@ -11,7 +11,7 @@ import {
   type DisplayMode,
   type TabStyleConfig,
   type ViewMode,
-} from './tab-renderer/core/preparedTypes';
+} from '../../tab-renderer/core/preparedTypes';
 
 export interface ViewerSettings extends TabStyleConfig {
   /** Reduces extended symbols to their simplest playable shape before parsing. */

@@ -77,9 +77,11 @@ it('downloads song details, artist portraits and the ten highest scored neighbor
   vi.stubGlobal('document', { createElement: vi.fn(() => link) });
   await setup({ registerService: vi.fn() });
 
-  expect(await createTab().run('export-artist-analysis', {})).toMatchObject({
+  const progress = vi.fn();
+  expect(await createTab().run('export-artist-analysis', {}, progress)).toMatchObject({
     status: 'success', body: expect.stringContaining('2 with portrait URLs'),
   });
+  expect(progress.mock.calls.map(([update]) => update.value)).toEqual([undefined, 0, 1]);
   expect(link.download).toBe('peekmosaic-artist-analysis.v1.json');
   expect(download.type).toBe('application/json');
   const { schemaVersion, artists, uncreditedSongTitles, uncreditedSongDetails } = JSON.parse(await download.text());

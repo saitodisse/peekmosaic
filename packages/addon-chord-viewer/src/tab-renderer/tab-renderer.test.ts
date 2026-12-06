@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTab, prepareSongFromParsedTab, summarizeParsedTab, transposeChordSymbol, transposeParsedTab } from './core';
+import { parseTab, prepareSongFromParsedTab, summarizeParsedTab, transposeChordSymbol, transposeParsedTab } from '../../../tab-renderer/core';
 
 /**
  * Parity checks of the ported engine.

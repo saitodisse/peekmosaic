@@ -449,7 +449,7 @@ through its manifest URL and the protocol routes.
 Two behaviours are deliberately different from the reference:
 
 - the viewer uses a **ported copy** of `@achorde/tab-renderer@0.8.5` (MIT) under
-  `packages/addon-chord-viewer/src/tab-renderer`, with its license and a
+  `packages/tab-renderer`, with its license and a
   provenance file, instead of adding a dependency on the other project;
 - only the pipeline the rendered view needs was ported; the legacy path that
   depends on `@tonaljs/tonal` was left out;

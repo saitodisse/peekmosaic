@@ -4,7 +4,7 @@ An in-process add-on that renders chord charts with controls. It provides
 `addons.chords.viewer` `1.0.0`.
 
 The rendering engine is a **ported copy** of `@achorde/tab-renderer@0.8.5`
-(MIT); see [`src/tab-renderer/PROVENANCE.md`](src/tab-renderer/PROVENANCE.md).
+(MIT); see [`../tab-renderer/PROVENANCE.md`](../tab-renderer/PROVENANCE.md).
 
 ## Why it exists
 
@@ -75,7 +75,7 @@ identifier into **Chart**, and press **Load chart**.
 
 | File | Responsibility |
 | --- | --- |
-| [`src/tab-renderer/`](src/tab-renderer/PROVENANCE.md) | Ported engine: parser, transposition, preparation, React components |
+| [`../tab-renderer/`](../tab-renderer/PROVENANCE.md) | Ported engine: parser, transposition and preparation |
 | [`src/render-chart.tsx`](src/render-chart.tsx) | Renders one chart to HTML and reports its summary |
 | [`src/service.ts`](src/service.ts) | The `addons.chords.viewer` service (`parse`, `render`) |
 | [`src/content-view.ts`](src/content-view.ts) | The `host.content-view` provider used by the host result page |

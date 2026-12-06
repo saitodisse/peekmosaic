@@ -31,7 +31,7 @@ export function AddonControlPanel({ addon, controller, title, reading, compact =
   const tab = addon.ui;
   if (!tab) return null;
 
-  const { values, setValue, runningAction, run, sections } = controller;
+  const { values, setValue, runningAction, progress, run, sections } = controller;
   // The result page already holds the content, so the source controls stay out.
   const readingControls = reading ? readingSections(sections) : sections;
   const visibleSections = compact ? [] : readingControls;
@@ -184,6 +184,12 @@ export function AddonControlPanel({ addon, controller, title, reading, compact =
                 </button>
               ))}
             </div>
+          )}
+          {progress && section.actions.some(({ id }) => id === progress.actionId) && (
+            <label className="host-tab-panel-field">
+              <span>{progress.label}</span>
+              <progress max={1} value={progress.value} style={{ width: '100%' }} />
+            </label>
           )}
         </div>
       ))}

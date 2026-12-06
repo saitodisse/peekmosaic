@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   clampContentMarginRightPx,
   type TabStyleConfig,
-} from "../../core/preparedTypes";
+} from "../../../../../tab-renderer/core/preparedTypes";
 
 export type TabStyledContainerProps = {
   children: ReactNode;

@@ -5,8 +5,8 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PreparedTab } from './tab-renderer/react/Tab';
-import { parseTab, prepareSongFromParsedTab, summarizeParsedTab, transposeChordSymbol, transposeParsedTab } from './tab-renderer/core';
-import type { ParsedTab } from './tab-renderer/core/types';
+import { parseTab, prepareSongFromParsedTab, summarizeParsedTab, transposeChordSymbol, transposeParsedTab } from '../../tab-renderer/core';
+import type { ParsedTab } from '../../tab-renderer/core/types';
 import { inferKey } from './chart-transform';
 import { formatChartSpacing } from './format-chart-spacing';
 import { normalizeSettings, type ViewerSettings } from './settings';

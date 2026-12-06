@@ -4,9 +4,9 @@
  * Both rules reuse the ported tokenizer and chord grammar, so there is exactly
  * one definition of what a chord is.
  */
-import { parseChordSymbol } from './tab-renderer/core/parser/parseChordSymbol';
-import { tokenizeRawLine } from './tab-renderer/core/parser/tokenizeRawLine';
-import type { ParsedChordSymbol } from './tab-renderer/core/types';
+import { parseChordSymbol } from '../../tab-renderer/core/parser/parseChordSymbol';
+import { tokenizeRawLine } from '../../tab-renderer/core/parser/tokenizeRawLine';
+import type { ParsedChordSymbol } from '../../tab-renderer/core/types';
 
 const SIMPLIFY_RULES: Array<[RegExp, string]> = [
   [/^6\/9/u, '6'],

@@ -111,6 +111,12 @@ export interface AddonTabPersistence {
   save(state: AddonTabViewState): Promise<void>;
 }
 
+export interface AddonTabProgress {
+  label: string;
+  /** Fraction completed, from 0 to 1. Omit for an indeterminate stage. */
+  value?: number;
+}
+
 /**
  * Executable interface provided by an in-process add-on.
  *
@@ -122,7 +128,7 @@ export interface AddonTab extends AddonTabMetadata {
   settingsGroups?: string[];
   fields?: AddonTabField[];
   actions?: AddonTabAction[];
-  run?: (actionId: string, values: Record<string, string>) => AddonTabResult | Promise<AddonTabResult>;
+  run?: (actionId: string, values: Record<string, string>, reportProgress?: (progress: AddonTabProgress) => void) => AddonTabResult | Promise<AddonTabResult>;
   persistence?: AddonTabPersistence;
   getSnapshot?: () => AddonTabResult | Promise<AddonTabResult>;
   subscribe?: (listener: () => void) => () => void;

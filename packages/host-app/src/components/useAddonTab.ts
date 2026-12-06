@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { validateTabActionInput, validateTabResult } from '@addons-poc/protocol';
-import type { AddonInstance, AddonTabAction, AddonTabResult } from '@addons-poc/protocol';
+import type { AddonInstance, AddonTabAction, AddonTabProgress, AddonTabResult } from '@addons-poc/protocol';
 import { applyResponseValues, firstLiveAction, followedFields, groupPanel, LIVE_PAUSE_MS, liveRunDecision, liveSignature, liveWaitMs, persistentTabValues, restoredValues, type ControlSection } from '../tab-view';
 
 /**
@@ -17,6 +17,7 @@ export interface AddonTabController {
   setValue: (id: string, value: string) => void;
   response: AddonTabResult | null;
   runningAction: string | null;
+  progress?: AddonTabProgress & { actionId: string };
   run: (actionId: string, transientValues?: Record<string, string>) => Promise<void>;
   sections: Array<ControlSection<AddonTabAction>>;
   /** True while a storage provider restores or saves the tab. */
@@ -39,6 +40,7 @@ export function useAddonTab(addon: AddonInstance | null, options: AddonTabOption
   const [values, setValues] = useState<Record<string, string>>({});
   const [response, setResponse] = useState<AddonTabResult | null>(null);
   const [runningAction, setRunningAction] = useState<string | null>(null);
+  const [progress, setProgress] = useState<AddonTabController['progress']>();
   const activeRuns = useRef(0);
   const [ready, setReady] = useState(!tab?.persistence);
   const fileUrlsRef = useRef(new Map<string, string>());
@@ -136,8 +138,11 @@ export function useAddonTab(addon: AddonInstance | null, options: AddonTabOption
 
     activeRuns.current += 1;
     setRunningAction(actionId);
+    let running = true;
     try {
-      const result = await tab.run(actionId, input.values);
+      const result = await tab.run(actionId, input.values, (update) => {
+        if (running) setProgress({ ...update, actionId });
+      });
       const output = validateTabResult(result);
       if (!output.valid) {
         publish({ status: 'error', body: `Response rejected by the contract: ${output.errors.join('\n')}` }, actionId);
@@ -147,6 +152,8 @@ export function useAddonTab(addon: AddonInstance | null, options: AddonTabOption
     } catch (error) {
       publish({ status: 'error', body: (error as Error).message || 'The action could not be completed.' }, actionId);
     } finally {
+      running = false;
+      setProgress((current) => current?.actionId === actionId ? undefined : current);
       const action = tab.actions?.find((candidate) => candidate.id === actionId);
       const declaredAction = addon.manifest.contract.ui.actions.find((candidate) => candidate.id === actionId);
       const received = new Set(action?.receives ?? declaredAction?.receives ?? []);
@@ -233,6 +240,7 @@ export function useAddonTab(addon: AddonInstance | null, options: AddonTabOption
     setValue,
     response,
     runningAction,
+    progress,
     run,
     sections: tab ? groupPanel(tab.fields ?? [], tab.actions ?? []) : [],
     ready,

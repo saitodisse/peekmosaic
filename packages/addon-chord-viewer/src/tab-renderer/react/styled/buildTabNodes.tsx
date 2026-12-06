@@ -1,8 +1,8 @@
 // Ported from @achorde/tab-renderer@0.8.5 (MIT). See PROVENANCE.md.
 import { isValidElement, type ReactNode } from "react";
-import { chordToText } from "../../core/transposer/chordToText";
-import type { BarsListItem, PreparedSection } from "../../core/preparedTypes";
-import type { TabStyleConfig } from "../../core/preparedTypes";
+import { chordToText } from "../../../../../tab-renderer/core/transposer/chordToText";
+import type { BarsListItem, PreparedSection } from "../../../../../tab-renderer/core/preparedTypes";
+import type { TabStyleConfig } from "../../../../../tab-renderer/core/preparedTypes";
 import { getChordSpanStyle } from "./chordSpanStyle";
 
 export type TabSectionNodes = {

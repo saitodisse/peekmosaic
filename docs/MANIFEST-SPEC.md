@@ -131,6 +131,10 @@ relative to the selection for each file inside a directory, so the add-on can
 match files that belong together. The host revokes the object URLs after the
 action settles. An executable tab can list its settings group names in
 `settingsGroups`; by default the host uses the group named `Settings`.
+An in-process action may receive a progress callback as the third argument to
+`run`. Call it with a label and an optional fraction between zero and one to
+show progress beside the action while it runs.
+
 These are runtime `AddonTabField` and `AddonTab` controls,
 which an in-process add-on returns from `createTab`; they are not extra manifest
 fields. A runtime field may set `sensitive: true`; the host omits that value

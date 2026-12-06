@@ -10,7 +10,7 @@ import { CatalogClient, type ChartRecord } from './catalog-client';
 import { inferKey, simplifyChartText } from './chart-transform';
 import { renderChart, type ChartClipboard } from './render-chart';
 import type { ViewerSettings } from './settings';
-import { parseTab, transposeChordSymbol } from './tab-renderer/core';
+import { parseTab, transposeChordSymbol } from '../../tab-renderer/core';
 
 export const CONTENT_VIEW_SERVICE = 'host.content-view';
 /** Notation the payload must declare for this add-on to render it. */

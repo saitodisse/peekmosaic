@@ -1,13 +1,13 @@
 // Ported from @achorde/tab-renderer@0.8.5 (MIT). See PROVENANCE.md.
-import type { ParsedTab, ParsedTabLine, ParsedTabSection, ParsedTabToken } from "../core";
-import type { TabStyleConfig } from "../core/preparedTypes";
+import type { ParsedTab, ParsedTabLine, ParsedTabSection, ParsedTabToken } from "../../../../tab-renderer/core";
+import type { TabStyleConfig } from "../../../../tab-renderer/core/preparedTypes";
 import type { ReactNode } from "react";
 
 export type {
   TabStyleConfig,
   ViewMode,
   DisplayMode,
-} from "../core/preparedTypes";
+} from "../../../../tab-renderer/core/preparedTypes";
 
 export type TabRootProps = {
   song: ParsedTab;

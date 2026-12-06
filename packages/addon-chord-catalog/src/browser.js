@@ -279,11 +279,24 @@ export function createTab(host) {
       const total = sources.reduce((count, source) => count + source.count, 0);
       return { status: 'info', body: `${total} downloaded charts` };
     },
-    async run(actionId, values) {
+    async run(actionId, values, reportProgress) {
       if (actionId === ARTIST_ANALYSIS_ACTION.id) {
-        const [entries, profiles, previews] = await Promise.all([
-          library.searchEntries(), library.listSimilarityProfiles(), library.songAnalysisPreviews(),
+        reportProgress?.({ label: 'Reading the catalogue…' });
+        const [entries, profiles] = await Promise.all([
+          library.searchEntries(), library.listSimilarityProfiles(),
         ]);
+        reportProgress?.({ label: 'Extracting lyrics…', value: 0 });
+        let lastProgress = 0;
+        const previews = await library.songAnalysisPreviews((processed) => {
+          const now = performance.now();
+          if (!reportProgress || now - lastProgress < 80) return;
+          lastProgress = now;
+          reportProgress({
+            label: `Extracting lyrics · ${processed.toLocaleString()} charts processed`,
+            value: entries.length ? Math.min(processed / entries.length, 1) : undefined,
+          });
+        });
+        reportProgress?.({ label: 'Preparing the JSON…', value: 1 });
         const report = artistAnalysisExport(entries, profiles, baseUrl, previews);
         const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
         try {

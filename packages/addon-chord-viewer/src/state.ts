@@ -12,7 +12,7 @@
  */
 import type { AddonStateStore, HostAPI } from '@addons-poc/protocol';
 import type { ChartRecord } from './catalog-client';
-import { DEFAULT_TAB_STYLE } from './tab-renderer/core/preparedTypes';
+import { DEFAULT_TAB_STYLE } from '../../tab-renderer/core/preparedTypes';
 import {
   DEFAULT_SETTINGS,
   globalPart,

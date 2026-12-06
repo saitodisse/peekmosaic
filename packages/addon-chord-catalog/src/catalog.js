@@ -33,23 +33,6 @@ export function chartSections(text) {
     .map(({ title, index }) => ({ title: title.slice(1, -1).trim(), line: index }));
 }
 
-const chordToken = /^[A-G](?:[#♯b♭])?(?:(?:m|min|maj|M|dim|aug|sus|add|°|ø|\+|-)|\d|[#b]|[(),])*?(?:\/[A-G][#♯b♭]?)?$/u;
-
-export function lyricsPreview(text) {
-  const lines = [];
-  let length = 0;
-  for (const raw of String(text ?? '').split(/\r?\n/u)) {
-    const line = raw.replace(/\[[^\]]*\]/gu, '').trim();
-    if (line && (line.split(/\s+/u).every((token) => chordToken.test(token))
-      || /^(?:[eEADGB]\s*)?\|[-\d|xhpb~\/\\\s]+\|?$/u.test(line))) continue;
-    if (!line && (!lines.length || lines.at(-1) === '')) continue;
-    lines.push(line);
-    length += [...line].length + 1;
-    if (length > 100) break;
-  }
-  return [...lines.join('\n').trim()].slice(0, 100).join('').trimEnd();
-}
-
 const normalizedFields = new WeakMap();
 
 /** Text fields a query can match, with the weight each one carries. */

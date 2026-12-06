@@ -108,7 +108,7 @@ metadata must not trim the chart body.
 
 The viewer does not reimplement chord rendering. It ships a **ported copy** of
 `@achorde/tab-renderer@0.8.5` (MIT), the same engine the AC viewer uses, inside
-`packages/addon-chord-viewer/src/tab-renderer`. `PROVENANCE.md` in that directory
+`packages/tab-renderer`. `PROVENANCE.md` in that directory
 records the origin, the version, what was ported, and what was left out; the
 original license travels with the copy.
 
@@ -353,7 +353,7 @@ without copying an AC editor implementation.
 | Column-based overlay of a chord above its lyric | `chordSpanStyle` in `tab-renderer` | The ported React components render the chart |
 | Four presets with literal colours and sizes | `viewer-dialkit-presets.ts` in `ac15` | `VIEWER_PRESETS` in `src/settings.ts` |
 | Key detection from the chords | `ac15/chord-engine` | `inferKey`, from the first chord |
-| Ported engine instead of a rewrite | `@achorde/tab-renderer@0.8.5` | `src/tab-renderer/**` with its license and provenance |
+| Ported engine instead of a rewrite | `@achorde/tab-renderer@0.8.5` | `packages/tab-renderer/**` with its license and provenance |
 | Viewer settings and their ranges | `ac15/contracts/viewer.ts` (`UserSettings`, `PlayableVersionSettings`) | `ViewerSettings` with the same names |
 | Chord shapes as `frets`, `fingers`, `position` | AC12 `chords` records | `data/voicings.js`, published inside `content.json` |
 | Chart record with checksum and parser versions | `ac15/domain` (`ChordChart`) | `chordChart` inside `content.json` |
