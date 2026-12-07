@@ -48,6 +48,7 @@ it('opens ranked charts and follows ranking order across API pages, independentl
 
     await show(meetingSongRoute('z'));
     expect(container.querySelector('pre')?.textContent).toBe('C D G');
+    expect(container.textContent).toContain('Consultar votos como administrador');
     expect(container.querySelector('.host-article-versions a')?.getAttribute('href')).toBe(`#${meetingSongRoute('z', versionUrl)}`);
     expect(container.querySelector('.host-article-back')?.getAttribute('href')).toBe('#/meeting');
     await show(meetingSongRoute('z', versionUrl));
@@ -63,6 +64,121 @@ it('opens ranked charts and follows ranking order across API pages, independentl
     expect(window.location.hash).toBe('#/meeting/z');
   } finally {
     await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', originalUrl);
+    vi.unstubAllGlobals();
+  }
+});
+
+it('shows the Repertório portrait and recovers a broken photo from the chart catalogue', async () => {
+  const remotePhoto = 'https://example.org/repertorio.jpg';
+  const localPhoto = 'https://example.org/catalogue.jpg';
+  const artist = { name: 'Gilberto Gil', imageUrl: remotePhoto };
+  const song = { position: 1, title: 'A Novidade', songId: 'song', artist, votes: 1, vetoes: 0, points: 3 };
+  const meeting = { id: 'm', name: 'Encontro', rankingUrl: 'https://example.org/r/m',
+    rankingApiUrl: 'https://example.org/ranking', items: [] };
+  const findChart = vi.fn(async () => ({
+    key: 'song', id: 'song', name: song.title, type: 'chart', sourceAddonId: 'catalogue',
+    sourceAddonName: 'Catálogo', sourceManifestUrl: 'https://example.org/manifest.json',
+    url: 'https://example.org/chart/content.txt', description: '',
+    displayFields: [{ id: 'artist', label: 'Artist', value: artist.name, image: localPhoto }],
+  }));
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [song] })));
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<MeetingRankingPage meeting={meeting} route="/meeting" findChart={findChart} viewer={{}} />));
+    const portrait = () => container.querySelector<HTMLImageElement>('.host-meeting-portrait img');
+    expect(portrait()?.src).toBe(remotePhoto);
+    expect(findChart).not.toHaveBeenCalled();
+
+    await act(async () => portrait()?.dispatchEvent(new Event('error')));
+    expect(findChart).toHaveBeenCalledWith(song, expect.any(AbortSignal));
+    expect(portrait()?.src).toBe(localPhoto);
+
+    await act(async () => portrait()?.dispatchEvent(new Event('error')));
+    expect(portrait()).toBeNull();
+    expect(container.querySelector('.host-meeting-song strong')?.textContent).toBe(song.title);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('shows voters on demand, persists unknown songs, and skips them in both directions', async () => {
+  const meeting = { id: 'skip', name: 'Encontro', rankingUrl: 'https://example.org/r/skip',
+    rankingApiUrl: 'https://example.org/ranking/skip', items: [] };
+  const songs = ['first', 'middle', 'last'].map((songId, index) => ({
+    position: index + 1, songId, title: songId, artist: null, votes: 1, vetoes: 1, points: 8,
+  }));
+  const originalUrl = location.href;
+  const fetchRanking = vi.fn(async () => Response.json({ items: songs }));
+  const popup = { close: vi.fn() } as unknown as Window;
+  const open = vi.spyOn(window, 'open').mockReturnValue(popup);
+  vi.stubGlobal('fetch', fetchRanking);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const findChart = async () => null;
+  const show = async (route: string, key = 'original') => {
+    window.history.replaceState(null, '', `/#${route}`);
+    await act(async () => root.render(<MeetingRankingPage key={key} meeting={meeting} route={route}
+      findChart={findChart} viewer={{}} />));
+  };
+  try {
+    await show('/meeting');
+    expect(fetchRanking).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('table')).toBeNull();
+    const tableButton = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Tabela')!;
+    await act(async () => tableButton.click());
+    const rows = () => [...container.querySelectorAll('tbody tr')];
+    expect(rows()).toHaveLength(3);
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(fetchRanking).toHaveBeenCalledTimes(1);
+    const connect = [...container.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Consultar votos como administrador')!;
+    await act(async () => connect.click());
+    const bridge = new URL(String(open.mock.lastCall?.[0]));
+    expect(bridge.pathname).toBe('/admin/peekmosaic');
+    const data = {
+      type: 'repertorio:ranking-contributions', request: bridge.searchParams.get('request'),
+      data: { meetingId: meeting.id, items: songs.map(({ songId }) => ({
+        songId, contributions: [{ name: 'Lia', choice: 'vote' }, { name: 'Rui', choice: 'dislike' }],
+      })) },
+    };
+    const deliver = (origin: string, source: Window | null) => {
+      window.dispatchEvent(new MessageEvent('message', { origin, source, data }));
+    };
+    await act(async () => deliver('https://other.example.org', popup));
+    await act(async () => deliver(bridge.origin, null));
+    expect(container.querySelector('.host-meeting-votes')).toBeNull();
+    await act(async () => deliver(bridge.origin, popup));
+    expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
+    expect(rows()[0]?.querySelector('.host-meeting-vetos dd')?.textContent).toBe('Rui');
+    await act(async () => rows()[1]?.querySelector('button')?.click());
+    expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
+
+    await show('/meeting/first', 'restored');
+    expect(container.querySelector('.host-meeting-score')?.textContent).toBe('8 pontos');
+    expect(container.querySelector('[aria-label="Próxima: last"]')).toBeTruthy();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(location.hash).toBe('#/meeting/last');
+    await show('/meeting/last', 'restored');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(location.hash).toBe('#/meeting/first');
+
+    await show('/meeting', 'restored');
+    expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
+    await act(async () => rows()[1]?.querySelector('button')?.click());
+    expect(rows()[1]?.getAttribute('data-unknown')).toBe('false');
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.clear();
+    open.mockRestore();
     container.remove();
     window.history.replaceState(null, '', originalUrl);
     vi.unstubAllGlobals();

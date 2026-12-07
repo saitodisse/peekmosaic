@@ -8,6 +8,16 @@ export interface FeaturedMeeting {
   items: RankingItem[];
 }
 
+export interface RankingContribution {
+  name: string;
+  choice: 'vote' | 'like' | 'dislike';
+}
+
+export function isRankingContribution(value: unknown): value is RankingContribution {
+  return Boolean(value && typeof value === 'object' && 'name' in value && typeof value.name === 'string'
+    && 'choice' in value && (value.choice === 'vote' || value.choice === 'like' || value.choice === 'dislike'));
+}
+
 export interface RankingItem {
   position: number;
   songId: string;

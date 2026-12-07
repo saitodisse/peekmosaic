@@ -47,6 +47,8 @@ interface SearchResultPageProps {
   onMoveBetweenResults?: (direction: -1 | 1) => boolean;
 }
 
+const SIDEBAR_STORAGE_KEY = 'peekmosaic:reading-sidebar';
+
 const ALLOWED_EXTRACT_TAGS = new Set(['P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'UL', 'OL', 'LI', 'SUB', 'SUP', 'SPAN']);
 
 function textValue(value: unknown): string | undefined {
@@ -121,7 +123,14 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const [editorError, setEditorError] = useState<string | null>(null);
   const editing = editRequested && editorAvailable && !loading;
   const [controlsExpanded, setControlsExpanded] = useState(false);
-  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(() => {
+    try { return localStorage.getItem(SIDEBAR_STORAGE_KEY) !== 'collapsed'; } catch { return true; }
+  });
+  const toggleSidebar = () => {
+    const expanded = !sidebarExpanded;
+    setSidebarExpanded(expanded);
+    try { localStorage.setItem(SIDEBAR_STORAGE_KEY, expanded ? 'expanded' : 'collapsed'); } catch { /* Session state still works. */ }
+  };
   const sidebarContentId = useId();
   const openedEditor = useRef(false);
   const renderedArticleRef = useRef<HTMLElement>(null);
@@ -543,15 +552,15 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
       )}
 
       {!loading && !error && renderedView && (
-        <article ref={renderedArticleRef} className={`host-article-card host-rendered-result${editing ? ' is-editing' : ''}`}>
+        <article ref={renderedArticleRef} className={`host-article-card host-rendered-result${editing ? ' is-editing' : ''}${sidebarExpanded ? '' : ' is-sidebar-collapsed'}`}>
           {!showReadingStatus && <header className="host-article-header host-rendered-header">
             {artistPortrait}
             <h1>{readingHeading}</h1>
           </header>}
           <aside className="host-reading-sidebar" aria-label="Detalhes e controles da cifra">
             <button type="button" className="host-reading-sidebar-toggle" aria-expanded={sidebarExpanded}
-              aria-controls={sidebarContentId} onClick={() => setSidebarExpanded((expanded) => !expanded)}>
-              Detalhes e controles da cifra
+              aria-controls={sidebarContentId} onClick={toggleSidebar}>
+              {sidebarExpanded ? 'Ocultar detalhes da cifra' : 'Mostrar detalhes da cifra'}
             </button>
             <div className="host-reading-sidebar-content" id={sidebarContentId}>
               {versionLinks && <div className="host-reading-versions">

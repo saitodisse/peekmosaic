@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.33.0] - 2026-12-07
+
+- Add artist portraits, a table view, and per-meeting song skipping to the ranking.
+- Load voter names through the Repertório administrator session.
+- Remember the chart sidebar preference across songs.
+
 ## [1.32.0] - 2026-12-07
 
 - Open the featured meeting ranking inside PeekMosaic, with songs in the order returned by Repertório do Encontro.

@@ -42,6 +42,7 @@ describe('SearchResultPage', () => {
   let scrollIntoView: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    localStorage.removeItem('peekmosaic:reading-sidebar');
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
     originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
@@ -362,14 +363,21 @@ describe('SearchResultPage', () => {
     await act(async () => {
       root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />);
     });
-    const sidebar = container.querySelector('aside[aria-label="Detalhes e controles da cifra"]')!;
+    let sidebar = container.querySelector('aside[aria-label="Detalhes e controles da cifra"]')!;
     const toggle = sidebar.querySelector<HTMLButtonElement>('.host-reading-sidebar-toggle')!;
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBe(sidebar.querySelector('.host-reading-sidebar-content'));
     await act(async () => toggle.click());
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => toggle.click());
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.host-rendered-result')?.classList.contains('is-sidebar-collapsed')).toBe(true);
+    await act(async () => {
+      root.render(<SearchResultPage key="next-chart" contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />);
+    });
+    const restoredToggle = container.querySelector<HTMLButtonElement>('.host-reading-sidebar-toggle')!;
+    expect(restoredToggle.getAttribute('aria-expanded')).toBe('false');
+    sidebar = restoredToggle.closest('aside')!;
+    await act(async () => restoredToggle.click());
+    expect(restoredToggle.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('.host-rendered-header img[alt="Retrato de Alcione"]')?.getAttribute('src')).toBe('https://example.test/alcione.jpg');
     const versions = sidebar.querySelector('nav[aria-label="Versões da música"]')!;
     expect(versions.querySelector('[aria-current="page"]')?.textContent).toBe('Principal');
@@ -439,7 +447,6 @@ describe('SearchResultPage', () => {
       <SearchResultPage contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />,
     ));
     const toggle = container.querySelector<HTMLButtonElement>('.host-reading-sidebar-toggle')!;
-    await act(async () => toggle.click());
     const media = container.querySelector('.host-reading-media-links')!;
     const [video, lesson] = media.querySelectorAll<HTMLButtonElement>('button');
     expect(media.querySelectorAll('button')).toHaveLength(2);
