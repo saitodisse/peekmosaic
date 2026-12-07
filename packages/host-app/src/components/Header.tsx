@@ -14,7 +14,7 @@ interface HeaderProps {
   searchValue: string;
   searchDisabled?: boolean;
   searching?: boolean;
-  activePage?: 'home' | 'favorites' | 'settings';
+  activePage?: 'home' | 'favorites' | 'settings' | 'meeting';
   searchLabel?: string;
   brandAudio?: BrandAudioConfig | null;
   featuredMeeting?: FeaturedMeeting | null;
@@ -148,10 +148,10 @@ export function Header({
 
         <div className="host-header-actions">
           <nav aria-label="Navegação principal" className="host-header-nav">
-            {featuredMeeting && <a className="host-header-link host-header-featured" href={featuredMeeting.rankingUrl}
+            {featuredMeeting && <Link className="host-header-link host-header-featured" to={ROUTES.meeting} aria-current={activePage === 'meeting' ? 'page' : undefined}
               aria-label={`Ranking do encontro: ${featuredMeeting.name}`} title={featuredMeeting.name}>
-              Encontro <span aria-hidden="true">↗</span>
-            </a>}
+              Encontro
+            </Link>}
             <Link to={ROUTES.home} className="host-header-link" aria-current={activePage === 'home' ? 'page' : undefined}>Início</Link>
             <Link to={ROUTES.favorites} className="host-header-link" aria-current={activePage === 'favorites' ? 'page' : undefined}>
               <span aria-hidden="true">☆</span> Favoritas

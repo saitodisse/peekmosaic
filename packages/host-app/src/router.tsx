@@ -26,6 +26,7 @@ function normalizeRoute(route: string): string {
 export const ROUTES = {
   home: '/',
   favorites: '/favorites',
+  meeting: '/meeting',
   settings: '/settings',
 } as const;
 
@@ -82,6 +83,23 @@ export function resultUrlFromRoute(route: string): string | null {
     const contentUrl = new URL(decodeURIComponent(encodedContentUrl));
     if (contentUrl.protocol !== 'http:' && contentUrl.protocol !== 'https:') return null;
     return contentUrl.href;
+  } catch {
+    return null;
+  }
+}
+
+export function meetingSongRoute(songId: string, versionUrl?: string): string {
+  const song = `${ROUTES.meeting}/${encodeURIComponent(songId)}`;
+  return versionUrl ? `${song}/${encodeURIComponent(versionUrl)}` : song;
+}
+
+export function meetingSongFromRoute(route: string) {
+  const [id, version, extra] = route.slice(ROUTES.meeting.length + 1).split('/');
+  if (!route.startsWith(`${ROUTES.meeting}/`) || !id || extra !== undefined) return null;
+  try {
+    const versionUrl = version ? new URL(decodeURIComponent(version)) : null;
+    if (versionUrl && !['http:', 'https:'].includes(versionUrl.protocol)) return null;
+    return { songId: decodeURIComponent(id), versionUrl: versionUrl?.href };
   } catch {
     return null;
   }

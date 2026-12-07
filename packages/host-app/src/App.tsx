@@ -15,6 +15,8 @@ import { RepertorioSettings } from './components/RepertorioSettings';
 import { fetchFeaturedMeeting, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
+import { MeetingRankingPage } from './components/MeetingRankingPage';
+import { findMeetingChart } from './meeting-chart';
 import { SearchResultPage } from './components/SearchResultPage';
 import { CONTENT_VIEW_SERVICE, type ContentViewProvider } from './content-view';
 import { CONTENT_EDITOR_SERVICE, type ContentEditorProvider } from './content-editor';
@@ -202,7 +204,6 @@ export function App({ importAddonModule }: AppProps = {}) {
         }
       } catch {
         if (!stopped && !controller.signal.aborted) {
-          setFeaturedMeeting(null);
           setRepertorioStatus('unavailable');
         }
       } finally {
@@ -313,11 +314,17 @@ export function App({ importAddonModule }: AppProps = {}) {
   const route = useRoute();
   const isSearchResultRoute = isResultRoute(route);
   const showingFavorites = route === ROUTES.favorites;
+  const showingMeeting = route === ROUTES.meeting || route.startsWith(`${ROUTES.meeting}/`);
+  const findRankedChart = useCallback(async (song: Parameters<typeof findMeetingChart>[0], signal: AbortSignal) => {
+    if (!installationsReady) return null;
+    const client = createFetchSearchClient((input, init) => fetchResource(input, { ...init, signal }));
+    return findMeetingChart(song, addons, disabledAddonUrls, client, searchLanguages, signal);
+  }, [addons, disabledAddonUrls, fetchResource, installationsReady, searchLanguages]);
   const fromFavorites = isFavoriteResultRoute(route);
 
   useEffect(() => {
-    if (!isSearchResultRoute && edit) void setSearchUrl({ edit: null }, { history: 'replace' });
-  }, [edit, isSearchResultRoute, setSearchUrl]);
+    if (!isSearchResultRoute && (!showingMeeting || route === ROUTES.meeting) && edit) void setSearchUrl({ edit: null }, { history: 'replace' });
+  }, [edit, isSearchResultRoute, route, setSearchUrl, showingMeeting]);
 
   const returnToResults = useCallback(() => {
     if (fromFavorites) {
@@ -1137,7 +1144,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         searchValue={searchInput}
         searchDisabled={!installationsReady || !searchStateReady}
         searching={!showingArtistRanking && searching}
-        activePage={route === ROUTES.home ? 'home' : showingFavorites ? 'favorites' : route === ROUTES.settings ? 'settings' : undefined}
+        activePage={route === ROUTES.home ? 'home' : showingFavorites ? 'favorites' : showingMeeting ? 'meeting' : route === ROUTES.settings ? 'settings' : undefined}
         searchLabel={showingArtistRanking ? 'Filtrar artistas no ranking' : undefined}
         brandAudio={resetting ? null : brandAudio || null}
         featuredMeeting={featuredMeeting}
@@ -1154,7 +1161,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       <main
         className={route === ROUTES.home
           ? `host-home-main${showingArtistPage ? ' host-artist-page' : ''}${artistRecommendations ? ' host-artist-layout' : ''}`
-          : showingFavorites ? 'host-home-main' : isSearchResultRoute ? 'host-search-result-page-main' : isAddonRoute ? 'host-addon-route-main' : 'host-interior-main'}
+          : showingFavorites ? 'host-home-main' : (isSearchResultRoute || (showingMeeting && route !== ROUTES.meeting)) ? 'host-search-result-page-main' : isAddonRoute ? 'host-addon-route-main' : 'host-interior-main'}
       >
         {showingArtistPage && (
           <header className="host-artist-hero">
@@ -1247,6 +1254,19 @@ export function App({ importAddonModule }: AppProps = {}) {
         ) : showingFavorites ? (
           <FavoritesPage viewProvider={contentViewProvider} results={searchResults} fetchResource={fetchResource}
             ready={installationsReady} onArtistSearch={(artist) => runSearch(artist, artist)} />
+        ) : showingMeeting ? (
+          featuredMeeting ? <MeetingRankingPage key={featuredMeeting.rankingApiUrl} meeting={featuredMeeting} route={route}
+            findChart={findRankedChart} viewer={{
+              fetchResource, fetchLocalResource, viewProvider: contentViewProvider, viewAddon: contentViewAddon,
+              editorProvider: contentEditorProvider, editRequested: edit === '1',
+              onEditChange: (enabled) => void setSearchUrl({ edit: enabled ? '1' : null }),
+              onArtistSearch: (artist) => runSearch(artist, artist),
+            }} />
+            : <section className="host-meeting-page">
+              <p role="status">{repertorioStatus === 'unavailable' ? 'Não foi possível carregar o encontro.'
+                : repertorioOrigin && repertorioStatus === 'idle' ? 'Carregando encontro…' : 'Nenhum encontro em destaque.'}</p>
+              <a href="#/settings">Configurações do encontro</a>
+            </section>
         ) : isSearchResultRoute ? (
           <SearchResultPage
             key={searchResultContentUrl ?? 'invalid-result'}

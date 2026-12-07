@@ -38,6 +38,9 @@ interface SearchResultPageProps {
   editorProvider?: ContentEditorProvider;
   editRequested?: boolean;
   onEditChange?: (enabled: boolean) => void;
+  backRoute?: string;
+  backLabel?: string;
+  versionRoute?: (url: string) => string;
   onBackToResults?: () => void;
   fromFavorites?: boolean;
   onArtistSearch?: (artist: string) => void;
@@ -105,7 +108,7 @@ function LoadingState({ title }: { title: string }) {
   );
 }
 
-export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, fromFavorites = false, onArtistSearch, onMoveBetweenResults, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
+export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
   const [details, setDetails] = useState<SearchResultDetails | null>(null);
   const [originalText, setOriginalText] = useState<string | null | undefined>(undefined);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
@@ -231,7 +234,8 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
           if (loading || currentVersionIndex < 0 || versions.length < 2) return;
           const index = (currentVersionIndex + (goingBack ? -1 : 1) + versions.length) % versions.length;
           event.preventDefault();
-          navigate(resultRoute(versions[index]!.url, fromFavorites));
+          const url = versions[index]!.url;
+          navigate(versionRoute?.(url) ?? resultRoute(url, fromFavorites));
           return;
         }
         if (onMoveBetweenResults?.(goingBack ? -1 : 1)) event.preventDefault();
@@ -263,7 +267,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [canAdjustFontSize, canTranspose, controller, currentVersionIndex, editing, fontField, fromFavorites, loading, onBackToResults, onMoveBetweenResults, renderedView, transposeField, versions]);
+  }, [canAdjustFontSize, canTranspose, controller, currentVersionIndex, editing, fontField, fromFavorites, loading, onBackToResults, onMoveBetweenResults, renderedView, transposeField, versionRoute, versions]);
 
   useEffect(() => {
     let active = true;
@@ -441,7 +445,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     <nav className="host-article-versions" aria-label="Versões da música">
       {versions.map(({ label, url, current }) => current
         ? <span key={url} aria-current="page">{label}</span>
-        : <a key={url} href={href(resultRoute(url, fromFavorites))}>{label}</a>)}
+        : <a key={url} href={href(versionRoute?.(url) ?? resultRoute(url, fromFavorites))}>{label}</a>)}
     </nav>
   );
   const contentText = textValue(data?.content?.text);
@@ -518,14 +522,14 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
         </div>, readingStatusTarget,
       )}
       <a
-        href={href(fromFavorites ? ROUTES.favorites : ROUTES.home)}
+        href={href(backRoute ?? (fromFavorites ? ROUTES.favorites : ROUTES.home))}
         className="host-article-back"
         onClick={(event) => {
           if (!onBackToResults) return;
           event.preventDefault();
           onBackToResults();
         }}
-      >{fromFavorites ? '← Voltar para favoritas' : '← Back to results'}</a>
+      >{backLabel ?? (fromFavorites ? '← Voltar para favoritas' : '← Back to results')}</a>
 
       {loading && <LoadingState title={result?.name ?? title} />}
 

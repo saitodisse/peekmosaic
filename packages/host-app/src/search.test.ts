@@ -1,3 +1,4 @@
+import { findMeetingChart } from './meeting-chart';
 import { describe, expect, it, vi } from 'vitest';
 import { defineAddonManifest } from '@addons-poc/protocol';
 import type { AddonInstance, TextAddonClientPort } from '@addons-poc/protocol';
@@ -432,4 +433,24 @@ describe('fetchSearchResultDetails', () => {
 
     await expect(fetchSearchResultDetails('http://localhost:5294/text/page/Missing/content.txt', fetchFn)).rejects.toThrow('HTTP 404');
   });
+});
+
+it('resolves ranking entries by title and artist, including matches beyond the first catalogue page', async () => {
+  const addon = createAddon('https://example.test/charts/manifest.json', 'charts', 'chart');
+  const meta = (id: string, name: string, artist: string) => ({
+    id, name, type: 'chart', displayFields: [{ id: 'artist', label: 'Artist', value: artist }],
+  });
+  const client = { search: vi.fn()
+    .mockResolvedValueOnce({
+      metas: [meta('cover', 'Água de Beber', 'Outros Artistas'), meta('different', 'Água', 'Tom Jobim')],
+      pagination: { limit: 10, next: 'second' },
+    })
+    .mockResolvedValueOnce({ metas: [meta('correct', 'Agua de Beber', 'TOM JOBIM')] }),
+  };
+  await expect(findMeetingChart({
+    position: 2, songId: 'agua', title: 'Água de Beber', artist: { name: 'Tom Jobim', imageUrl: null },
+    points: 6, votes: 1, vetoes: 0,
+  }, [addon], [], client, {}, new AbortController().signal)).resolves.toMatchObject({ id: 'correct' });
+  expect(client.search).toHaveBeenNthCalledWith(2, 'https://example.test/charts/', 'chart',
+    'Água de Beber Tom Jobim', { limit: 10, cursor: 'second' });
 });

@@ -13,6 +13,7 @@ export interface RankingItem {
   songId: string;
   title: string;
   artist: { name: string; imageUrl: string | null } | null;
+  artistName?: string;
   votes: number;
   vetoes: number;
   points: number;
@@ -67,9 +68,16 @@ export async function fetchFeaturedMeeting(origin: string, signal?: AbortSignal)
     || (rankingUrl.protocol !== 'https:' && rankingUrl.protocol !== 'http:')) {
     throw new Error('Os links do encontro apontam para outra instância.');
   }
-  const rankingQuery = new URL(rankingApiUrl);
-  rankingQuery.searchParams.set('limit', '10');
+  const { items } = await fetchRankingPage(rankingApiUrl.href, 10, null, signal);
+  return { id: candidate.id, name: candidate.name, rankingUrl: rankingUrl.href, rankingApiUrl: rankingApiUrl.href, items };
+}
+
+async function fetchRankingPage(url: string, limit: number, cursor: string | null, signal?: AbortSignal) {
+  const rankingQuery = new URL(url);
+  rankingQuery.searchParams.set('limit', String(limit));
+  if (cursor) rankingQuery.searchParams.set('cursor', cursor);
   const rankingResponse = await fetch(rankingQuery, { cache: 'no-store', signal });
+  if (rankingResponse.status === 409) throw new RankingChangedError();
   if (!rankingResponse.ok) throw new Error(`O ranking respondeu com ${rankingResponse.status}.`);
   const rankingPayload: unknown = await rankingResponse.json();
   if (!rankingPayload || typeof rankingPayload !== 'object' || !('items' in rankingPayload)
@@ -98,16 +106,46 @@ export async function fetchFeaturedMeeting(origin: string, signal?: AbortSignal)
       songId: song.songId,
       title: song.title,
       artist,
+      ...(typeof song.artistName === 'string' ? { artistName: song.artistName } : {}),
       votes: song.votes as number,
       vetoes: song.vetoes as number,
       points: song.points,
     };
   });
   return {
-    id: candidate.id,
-    name: candidate.name,
-    rankingUrl: rankingUrl.href,
-    rankingApiUrl: rankingApiUrl.href,
     items,
+    nextCursor: 'nextCursor' in rankingPayload && typeof rankingPayload.nextCursor === 'string'
+      ? rankingPayload.nextCursor : null,
   };
+}
+
+class RankingChangedError extends Error {
+  constructor() {
+    super('O ranking mudou durante o carregamento. Tente novamente.');
+  }
+}
+
+async function readFullRanking(url: string, signal: AbortSignal): Promise<RankingItem[]> {
+  const items: RankingItem[] = [];
+  const visited = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const page = await fetchRankingPage(url, 100, cursor, signal);
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (cursor) {
+      if (visited.has(cursor)) throw new Error('A paginação do ranking não é válida.');
+      visited.add(cursor);
+    }
+  } while (cursor);
+  return items.sort((a, b) => a.position - b.position);
+}
+
+export async function fetchFullRanking(url: string, signal: AbortSignal): Promise<RankingItem[]> {
+  try {
+    return await readFullRanking(url, signal);
+  } catch (error) {
+    if (!(error instanceof RankingChangedError)) throw error;
+    return readFullRanking(url, signal);
+  }
 }
