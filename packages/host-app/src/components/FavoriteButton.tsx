@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isFavorite, setFavorite } from '../favorites-store';
 
-export function FavoriteButton({ url, title }: { url: string; title: string }) {
+export function FavoriteButton({ url, title, icon = 'star' }: { url: string; title: string; icon?: 'star' | 'heart' }) {
   const [favorite, setSaved] = useState<boolean>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
@@ -32,6 +32,7 @@ export function FavoriteButton({ url, title }: { url: string; title: string }) {
     }
   }
 
+  const icons = icon === 'heart' ? ['♡', '♥'] : ['☆', '★'];
   return (
     <>
       <button
@@ -43,7 +44,7 @@ export function FavoriteButton({ url, title }: { url: string; title: string }) {
         disabled={busy}
         onClick={() => void toggleFavorite()}
       >
-        <span aria-hidden="true">{favorite ? '★' : '☆'}</span>
+        <span aria-hidden="true">{icons[favorite ? 1 : 0]}</span>
       </button>
       {error && <span className="host-reading-favorite-error" role="alert">{error}</span>}
     </>

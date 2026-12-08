@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { REPERTORIO_ORIGIN_KEY, saveRepertorioOrigin } from '../repertorio-integration';
+import { REPERTORIO_ORIGIN_KEY, localRepertorioOrigin, saveRepertorioOrigin } from '../repertorio-integration';
 import type { FeaturedMeeting } from '../repertorio-integration';
 
 export function RepertorioSettings({
@@ -17,6 +17,7 @@ export function RepertorioSettings({
 }) {
   const [value, setValue] = useState(origin);
   const [error, setError] = useState('');
+  const localOrigin = localRepertorioOrigin();
 
   useEffect(() => setValue(origin), [origin]);
 
@@ -43,7 +44,7 @@ export function RepertorioSettings({
         <h2 id="host-repertorio-settings-title">Ranking do encontro</h2>
         <p>Conecte sua instância do Repertório do Encontro para mostrar o ranking compartilhado no cabeçalho.</p>
       </div>
-      <form onSubmit={save}>
+      {localOrigin ? <p>Instância local em <a href={localOrigin}>{localOrigin}</a>.</p> : <form onSubmit={save}>
         <label className="host-repertorio-field">
           <span>Endereço da instância</span>
           <input type="url" required value={value} placeholder="https://meu-repertorio.vercel.app"
@@ -53,12 +54,12 @@ export function RepertorioSettings({
           <button type="submit">Salvar instância</button>
           {origin && <button type="button" className="host-repertorio-clear" onClick={clear}>Desconectar</button>}
         </div>
-      </form>
+      </form>}
       {error && <p role="alert" className="host-repertorio-error">{error}</p>}
       <p className="host-repertorio-status" role="status">
         {status === 'connected' ? 'Conectado. O encontro em destaque é atualizado automaticamente.'
           : status === 'unavailable' ? 'Não foi possível consultar a instância. O PeekMosaic continua funcionando.'
-            : origin ? 'Endereço salvo. Consultando a instância…' : 'Nenhuma instância conectada.'}
+            : origin ? 'Consultando a instância…' : 'Nenhuma instância conectada.'}
       </p>
       {featuredMeeting && <div className="host-repertorio-preview">
         <div><strong>{featuredMeeting.name}</strong><span>Dez próximas músicas do ranking</span></div>

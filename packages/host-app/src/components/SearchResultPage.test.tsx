@@ -258,6 +258,7 @@ describe('SearchResultPage', () => {
 
   it('keeps the current reading values in the header and updates them through keyboard shortcuts', async () => {
     const onArtistSearch = vi.fn();
+    const onReadingTranspose = vi.fn();
     const statusTarget = document.createElement('div');
     statusTarget.id = 'host-reading-status';
     document.body.prepend(statusTarget);
@@ -295,23 +296,24 @@ describe('SearchResultPage', () => {
       const fetchResource = vi.fn(async () => Response.json({
         musicalWork: { artistName: 'Bob Marley', artistImage: 'https://example.test/bob.jpg' },
       })) as unknown as typeof fetch;
-      await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} onArtistSearch={onArtistSearch} />));
+      await act(async () => root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} onArtistSearch={onArtistSearch} onReadingTranspose={onReadingTranspose} />));
       expect(statusTarget.querySelector('output')).toBeNull();
       await act(async () => snapshot.resolve(responseForChart('20', '-1', 'Ab')));
       expect(statusTarget.textContent).toContain('Font size20 px');
       const title = statusTarget.querySelector('h1.host-reading-status-title');
-      expect(title?.textContent).toBe('Concrete Jungle — Bob Marley');
-      const artist = title?.querySelector<HTMLButtonElement>('button[aria-label="Ver músicas de Bob Marley"]');
+      expect(title?.textContent).toBe('Concrete Jungle');
+      const artist = statusTarget.querySelector<HTMLButtonElement>('button[aria-label="Ver músicas de Bob Marley"]');
       expect(artist?.textContent).toBe('Bob Marley');
       await act(async () => artist!.click());
       expect(onArtistSearch).toHaveBeenCalledExactlyOnceWith('Bob Marley');
-      expect(title?.previousElementSibling?.getAttribute('alt')).toBe('Retrato de Bob Marley');
+      expect(artist?.closest('.host-reading-status-identity')?.firstElementChild?.getAttribute('alt')).toBe('Retrato de Bob Marley');
       expect(container.querySelector('.host-article-header h1')).toBeNull();
       const transposeOutput = () => statusTarget.querySelector('output[aria-label="Transpose (semitones)"]')?.textContent;
       expect(transposeOutput()).toBe('-1');
       expect(statusTarget.textContent).toContain('KeyAb');
       const favorite = statusTarget.querySelector<HTMLButtonElement>('button[aria-label="Favorito"]')!;
-      expect(favorite.previousElementSibling?.textContent).toBe('KeyAb');
+      expect(favorite.parentElement?.classList.contains('host-reading-status-identity')).toBe(true);
+      expect(favorite.textContent).toBe('♡');
       expect(favorite.getAttribute('aria-pressed')).toBe('false');
       expect(isFavorite).toHaveBeenCalledWith(chartUrl);
       await act(async () => favorite.click());
@@ -331,9 +333,10 @@ describe('SearchResultPage', () => {
       await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: ']' })));
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
       expect(transposeOutput()).toBe('+1');
+      expect(onReadingTranspose.mock.calls).toEqual([[-1], [0], [1]]);
       expect(statusTarget.querySelector('output[aria-label="Font size"]')?.textContent).toBe('21 px');
       expect(statusTarget.querySelector('output[aria-label="Key"]')?.textContent).toBe('Bb');
-      await act(async () => container.querySelector<HTMLButtonElement>('.host-tab-panel-disclosure')!.click());
+      await act(async () => container.querySelectorAll<HTMLButtonElement>('[role=tab]')[2].click());
       expect(container.textContent).toContain('Font size21');
       expect(container.textContent).toContain('Transpose1');
       await act(async () => root.render(<SearchResultPage contentUrl={chartUrl.replace('static-and-rain', 'other-chart')} result={chart} ready viewProvider={viewProvider} viewAddon={addon} fetchResource={fetchResource} />));
@@ -369,6 +372,7 @@ describe('SearchResultPage', () => {
     expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBe(sidebar.querySelector('.host-reading-sidebar-content'));
     await act(async () => toggle.click());
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.previousElementSibling).toBe(container.querySelector('.host-article-back'));
     expect(container.querySelector('.host-rendered-result')?.classList.contains('is-sidebar-collapsed')).toBe(true);
     await act(async () => {
       root.render(<SearchResultPage key="next-chart" contentUrl={chartUrl} result={chart} ready fetchResource={fetchResource} viewProvider={viewProvider} />);
@@ -378,7 +382,17 @@ describe('SearchResultPage', () => {
     sidebar = restoredToggle.closest('aside')!;
     await act(async () => restoredToggle.click());
     expect(restoredToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(sidebar.querySelector('.host-article-back')).toBeNull();
     expect(container.querySelector('.host-rendered-header img[alt="Retrato de Alcione"]')?.getAttribute('src')).toBe('https://example.test/alcione.jpg');
+    const tabs = [...sidebar.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+    const openPanel = () => sidebar.querySelector('[role=tabpanel]:not([hidden])');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Versões', 'Relações do artista', 'Configurações']);
+    expect(openPanel()?.querySelector('.host-reading-versions')).toBeTruthy();
+    await act(async () => tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(openPanel()?.textContent).toContain('Relações do artista indisponíveis');
+    await act(async () => tabs[2].click());
+    expect(openPanel()?.querySelector('.host-reading-actions')).toBeTruthy();
     const versions = sidebar.querySelector('nav[aria-label="Versões da música"]')!;
     expect(versions.querySelector('[aria-current="page"]')?.textContent).toBe('Principal');
     expect(versions.querySelector('a')?.getAttribute('href')).toBe(`#${resultRoute(albumUrl)}`);

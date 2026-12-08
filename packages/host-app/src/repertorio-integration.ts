@@ -39,7 +39,13 @@ export function normalizeRepertorioOrigin(value: string): string {
   return url.origin;
 }
 
+export function localRepertorioOrigin(hostname = window.location.hostname): string | null {
+  return hostname === 'localhost' || hostname === '127.0.0.1' ? `http://${hostname}:5290` : null;
+}
+
 export function readRepertorioOrigin(): string {
+  const local = localRepertorioOrigin();
+  if (local) return local;
   try {
     const value = window.localStorage.getItem(REPERTORIO_ORIGIN_KEY);
     return value ? normalizeRepertorioOrigin(value) : '';

@@ -96,6 +96,7 @@ Exiba uma imagem por música nos Cards e na Tabela do artista. Use a capa quando
 A barra de leitura alinha a identidade à esquerda e os controles de leitura no espaço restante. A foto do artista aparece à esquerda do título quando disponível. O título principal fica nessa barra para poupar espaço no corpo. As margens da cifra são menores que as do catálogo.
 
 - A partir de **100 rem de largura** (1600 px com raiz de 16 px), a leitura renderizada fora do modo de edição pode usar uma lateral direita de `clamp(21rem, 22vw, 28rem)`. O restante fica com a cifra.
+- Em telas de até 480 px, a foto fica à esquerda do nome do artista. O título ocupa toda a largura do cartão em uma linha separada. Fonte, transposição e tom ficam na faixa abaixo, com o botão de favorito à direita.
 - Em telas mais estreitas e na edição, **Detalhes e controles da cifra** começa recolhido. A cifra fica acessível logo abaixo. Abrir o painel revela versões, controles do renderizador, mídia, relações e metadados conforme a disponibilidade.
 - **Relações do artista** começa expandida dentro do painel. As sugestões aparecem no início, com nome e miniatura ou iniciais. A tabela de avaliações usa fonte menor que a cifra, respeitando o piso de 14 px.
 - Os links de mídia usam botões grandes, ícones e rótulos. Quando há um vídeo válido da versão exibida, **Assistir aqui** carrega o player do YouTube sob demanda. O player tem título acessível e opção de fechar. A ação para abrir o YouTube permanece disponível.

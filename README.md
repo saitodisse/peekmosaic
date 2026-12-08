@@ -64,6 +64,9 @@ The command starts the host at `http://localhost:5280`, one HTTP server, and thr
 The in-process add-ons use ports `5305`, `5308`, and `5309`. For example, `http://localhost:5305/manifest.json` publishes the chord viewer, and `http://localhost:5309/manifest.json` publishes the chord editor. Each in-process add-on can be run separately with `pnpm --filter @addons/<name> serve`.
 
 `pnpm dev` also starts the Tab Renderer debugger at `http://localhost:5310/tab-renderer-debug/`.
+If the sibling checkout `../repertorio-do-encontro` exists, it starts its development server on
+`http://localhost:5290` in parallel. Install that checkout's dependencies and configure its database
+as described in its README before running both services.
 The host uses Vite's automatic updates. Saving an add-on source file rebuilds and restarts its
 local server, then reloads the host tab so it loads the new bundle. The debugger rebuilds and
 reloads its own tab when its source files change.

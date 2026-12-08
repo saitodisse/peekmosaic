@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { formatTranspose, readViewClipboard, requestContentView, type ContentViewProvider, type ContentViewResult } from '../content-view';
 import { requestContentEditor, supportsContentEditor, type ContentEditorProvider } from '../content-editor';
@@ -40,11 +40,13 @@ interface SearchResultPageProps {
   onEditChange?: (enabled: boolean) => void;
   backRoute?: string;
   backLabel?: string;
+  rankingDetails?: ReactNode;
   versionRoute?: (url: string) => string;
   onBackToResults?: () => void;
   fromFavorites?: boolean;
   onArtistSearch?: (artist: string) => void;
   onMoveBetweenResults?: (direction: -1 | 1) => boolean;
+  onReadingTranspose?: (transpose: number) => void;
 }
 
 const SIDEBAR_STORAGE_KEY = 'peekmosaic:reading-sidebar';
@@ -110,7 +112,7 @@ function LoadingState({ title }: { title: string }) {
   );
 }
 
-export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
+export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, rankingDetails, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, onReadingTranspose, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
   const [details, setDetails] = useState<SearchResultDetails | null>(null);
   const [originalText, setOriginalText] = useState<string | null | undefined>(undefined);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
@@ -122,7 +124,13 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const [editorView, setEditorView] = useState<ContentViewResult | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const editing = editRequested && editorAvailable && !loading;
-  const [controlsExpanded, setControlsExpanded] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState(rankingDetails ? 'ranking' : 'versions');
+  const sidebarTabs = [
+    { id: 'versions', label: 'Versões' },
+    { id: 'artist', label: 'Relações do artista' },
+    { id: 'settings', label: 'Configurações' },
+    ...(rankingDetails ? [{ id: 'ranking', label: 'Ranking' }] : []),
+  ];
   const [sidebarExpanded, setSidebarExpanded] = useState(() => {
     try { return localStorage.getItem(SIDEBAR_STORAGE_KEY) !== 'collapsed'; } catch { return true; }
   });
@@ -185,8 +193,6 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const transposeField = viewerFields.get('transposeNumber');
   const canAdjustFontSize = Boolean(fontField?.type === 'range' && liveFieldIds.has('fontSize'));
   const canTranspose = Boolean(transposeField?.type === 'range' && liveFieldIds.has('transposeNumber'));
-  const hasPrimaryControls = canAdjustFontSize || canTranspose;
-  const compactControls = hasPrimaryControls && !controlsExpanded;
   const readingStatusTarget = typeof document === 'undefined' ? null : document.getElementById('host-reading-status');
   const responseItems = controller.response?.items;
   const responseSource = responseItems?.find((item) => item.label === 'Source')?.value;
@@ -198,6 +204,9 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const responseTranspose = responseMatchesChart && canTranspose
     ? Number(controller.response?.values?.transposeNumber || NaN)
     : NaN;
+  useEffect(() => {
+    if (Number.isInteger(responseTranspose)) onReadingTranspose?.(responseTranspose);
+  }, [onReadingTranspose, responseTranspose]);
   const data = details?.body;
   const musicalWork = data?.musicalWork;
   const artistField = result?.displayFields?.find((field) => field.id === 'artist');
@@ -293,7 +302,6 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     setEditorAvailable(false);
     setEditorView(null);
     setEditorError(null);
-    setControlsExpanded(false);
 
     if (!ready) return () => { active = false; };
 
@@ -400,13 +408,15 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     : null;
   const title = plainTextValue(data?.displaytitle) ?? plainTextValue(data?.title) ?? plainTextValue(data?.id) ?? result?.name ?? 'Article';
   const renderedTitle = (editing ? editorView?.title : undefined) ?? renderedView?.title ?? result?.name ?? title;
-  const readingHeading = artistName && artistName !== 'Unknown artist' && onArtistSearch ? (
-    <>
-      {renderedTitle.endsWith(` — ${artistName}`) ? renderedTitle.slice(0, -artistName.length) : `${renderedTitle} — `}
-      <button type="button" className="host-reading-artist-link" aria-label={`Ver músicas de ${artistName}`}
-        onClick={() => onArtistSearch(artistName)}>{artistName}</button>
-    </>
-  ) : renderedTitle;
+  const readingArtist = artistName === 'Unknown artist' ? undefined : artistName;
+  const artistSuffix = readingArtist ? ` — ${readingArtist}` : '';
+  const readingTitle = artistSuffix && renderedTitle.endsWith(artistSuffix)
+    ? renderedTitle.slice(0, -artistSuffix.length)
+    : renderedTitle;
+  const readingArtistLabel = readingArtist && (onArtistSearch
+    ? <button type="button" className="host-reading-artist-link" aria-label={`Ver músicas de ${readingArtist}`}
+        onClick={() => onArtistSearch(readingArtist)}>{readingArtist}</button>
+    : <span>{readingArtist}</span>);
   const clipboard = editing ? undefined : renderedView?.clipboard;
   const debugUrl = useMemo(() => {
     if (typeof originalText !== 'string') return undefined;
@@ -472,7 +482,20 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const direction = data?.dir === 'rtl' ? 'rtl' : 'ltr';
   const hasFallbackContent = !loading && !error && !data && fallbackContent !== null;
   const showReadingStatus = Boolean(readingStatusTarget && renderedView);
-  const favoriteButton = contentUrl ? <FavoriteButton key={contentUrl} url={contentUrl} title={renderedTitle} /> : null;
+  const favoriteButton = contentUrl ? <FavoriteButton key={contentUrl} url={contentUrl} title={renderedTitle} icon={showReadingStatus ? 'heart' : 'star'} /> : null;
+
+  const showBackInSidebar = !sidebarExpanded && !loading && !error && Boolean(renderedView);
+  const backLink = (
+    <a
+      href={href(backRoute ?? (fromFavorites ? ROUTES.favorites : ROUTES.home))}
+      className="host-article-back"
+      onClick={(event) => {
+        if (!onBackToResults) return;
+        event.preventDefault();
+        onBackToResults();
+      }}
+    >{backLabel ?? (fromFavorites ? '← Voltar para favoritas' : '← Back to results')}</a>
+  );
 
   useLayoutEffect(() => {
     if (!ready || loading || !contentUrl || !renderedView || scrolledContentUrlRef.current === contentUrl) return;
@@ -509,36 +532,33 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
         <div className="host-reading-status" aria-label="Reading settings">
           <div className="host-reading-status-identity">
             {artistPortrait}
-            <h1 className="host-reading-status-title">{readingHeading}</h1>
-          </div>
-          <div className="host-reading-status-controls">
-            {Number.isFinite(responseFont) && responseFont > 0 && <span className="host-reading-status-item">
-              <span>Font size</span>
-              <output key={responseFont} className="host-reading-status-value" aria-label="Font size">{responseFont} px</output>
-            </span>}
-            {Number.isInteger(responseTranspose) && <span className="host-reading-status-item">
-              <span>Transpose</span>
-              <output key={responseTranspose} className="host-reading-status-value" aria-label="Transpose (semitones)">
-                {formatTranspose(responseTranspose)}
-              </output>
-            </span>}
-            {responseKey && <span className="host-reading-status-item">
-              <span>Key</span>
-              <output key={responseKey} className="host-reading-status-value" aria-label="Key">{responseKey}</output>
-            </span>}
+            <div className="host-reading-status-copy">
+              {readingArtistLabel && <div className="host-reading-status-artist">{readingArtistLabel}</div>}
+              <h1 className="host-reading-status-title">{readingTitle}</h1>
+            </div>
+            <div className="host-reading-status-controls">
+              {Number.isFinite(responseFont) && responseFont > 0 && <span className="host-reading-status-item">
+                <span>Font size</span>
+                <output key={responseFont} className="host-reading-status-value" aria-label="Font size">{responseFont} px</output>
+              </span>}
+              {Number.isInteger(responseTranspose) && <span className="host-reading-status-item">
+                <span>Transpose</span>
+                <output key={responseTranspose} className="host-reading-status-value" aria-label="Transpose (semitones)">
+                  {formatTranspose(responseTranspose)}
+                </output>
+              </span>}
+              {responseKey && <span className="host-reading-status-item">
+                <span>Key</span>
+                <output key={responseKey} className="host-reading-status-value" aria-label="Key">{responseKey}</output>
+              </span>}
+            </div>
             {favoriteButton}
           </div>
         </div>, readingStatusTarget,
       )}
-      <a
-        href={href(backRoute ?? (fromFavorites ? ROUTES.favorites : ROUTES.home))}
-        className="host-article-back"
-        onClick={(event) => {
-          if (!onBackToResults) return;
-          event.preventDefault();
-          onBackToResults();
-        }}
-      >{backLabel ?? (fromFavorites ? '← Voltar para favoritas' : '← Back to results')}</a>
+      {!showBackInSidebar && backLink}
+
+      {!loading && !renderedView && rankingDetails}
 
       {loading && <LoadingState title={result?.name ?? title} />}
 
@@ -555,102 +575,132 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
         <article ref={renderedArticleRef} className={`host-article-card host-rendered-result${editing ? ' is-editing' : ''}${sidebarExpanded ? '' : ' is-sidebar-collapsed'}`}>
           {!showReadingStatus && <header className="host-article-header host-rendered-header">
             {artistPortrait}
-            <h1>{readingHeading}</h1>
+            <h1>{onArtistSearch && readingArtistLabel ? <>{readingTitle} — {readingArtistLabel}</> : renderedTitle}</h1>
           </header>}
           <aside className="host-reading-sidebar" aria-label="Detalhes e controles da cifra">
+            {showBackInSidebar && backLink}
             <button type="button" className="host-reading-sidebar-toggle" aria-expanded={sidebarExpanded}
               aria-controls={sidebarContentId} onClick={toggleSidebar}>
               {sidebarExpanded ? 'Ocultar detalhes da cifra' : 'Mostrar detalhes da cifra'}
             </button>
             <div className="host-reading-sidebar-content" id={sidebarContentId}>
-              {versionLinks && <div className="host-reading-versions">
-                <h2>Versões da música</h2>
-                {versionLinks}
-              </div>}
-              <ChartPopularity statistics={statistics} />
-              <div className="host-reading-actions">
-                {!showReadingStatus && favoriteButton}
-                {externalLinks.length > 0 && <ReadingMediaLinks key={`${contentUrl}:${sidebarExpanded}`}
-                  links={externalLinks} title={renderedTitle} />}
-                {editorAvailable && (
-                  <button type="button" className="host-article-edit-button" onClick={() => onEditChange?.(!editing)}>
-                    {editing ? '← Back to reading' : 'Edit'}
-                  </button>
-                )}
-                <details className="host-rendered-more">
-                  <summary>More</summary>
-                  <div className="host-article-links">
-                    <button
-                      type="button"
-                      className="host-article-original-link"
-                      disabled={typeof originalText !== 'string'}
-                      onClick={() => {
-                        if (typeof originalText === 'string') void copyChart(() => originalText, 'Cifra original copiada.');
-                      }}
-                    >
-                      {originalText === undefined ? 'Carregando cifra original…' : originalText === null ? 'Cifra original indisponível' : 'Copiar cifra original'}
-                    </button>
-                    {localChartRecordUrl && fetchLocalResource && <button
-                      type="button"
-                      className="host-article-original-link"
-                      onClick={() => void copyChart(async () => {
-                        const response = await fetchLocalResource(localChartRecordUrl);
-                        if (!response.ok) throw new Error('Stored chart unavailable');
-                        return response.text();
-                      }, 'Registro da cifra no IndexedDB copiado.')}
-                    >
-                      Copiar registro do IndexedDB (JSON)
-                    </button>}
-                    {clipboard && <>
-                      <button
-                        type="button"
-                        className="host-article-original-link"
-                        onClick={() => void copyChart(() => clipboard.currentText(), 'Cifra no tom atual copiada.')}
-                      >
-                        Copiar cifra no tom atual
-                      </button>
-                      <button
-                        type="button"
-                        className="host-article-original-link"
-                        disabled={typeof originalText !== 'string'}
-                        onClick={() => void copyChart(renderDiagnosticsJson, 'Diagnóstico de renderização copiado.')}
-                      >
-                        Copiar diagnóstico (JSON)
-                      </button>
-                      <button
-                        type="button"
-                        className="host-article-original-link"
-                        disabled={typeof originalText !== 'string'}
-                        onClick={downloadDiagnostics}
-                      >
-                        Baixar diagnóstico (.json)
-                      </button>
-                      {debugUrl && <a
-                        className="host-article-original-link"
-                        href={debugUrl}
-                        target="_blank"
-                        rel="noopener"
-                      >
-                        Abrir depuração ↗
-                      </a>}
-                    </>}
-                    {copyStatus && <span role="status">{copyStatus}</span>}
-                    {contentUrl && (
-                      <a className="host-article-original-link" href={contentUrl} target="_blank" rel="noreferrer">
-                        Open the content URL ↗
-                      </a>
-                    )}
-                  </div>
-                </details>
+              <div className="host-reading-tabs" role="tablist" aria-label="Seções da cifra">
+                {sidebarTabs.map(({ id, label }, index) => (
+                  <button key={id} type="button" role="tab" id={`${sidebarContentId}-${id}-tab`}
+                    aria-controls={`${sidebarContentId}-${id}`} aria-selected={sidebarTab === id}
+                    tabIndex={sidebarTab === id ? 0 : -1} onClick={() => setSidebarTab(id)}
+                    onKeyDown={(event) => {
+                      const last = sidebarTabs.length - 1;
+                      const targets: Partial<Record<string, number>> = {
+                        ArrowLeft: index === 0 ? last : index - 1,
+                        ArrowRight: index === last ? 0 : index + 1,
+                        Home: 0,
+                        End: last,
+                      };
+                      const target = targets[event.key];
+                      if (typeof target !== 'number') return;
+                      event.preventDefault();
+                      const next = sidebarTabs[target].id;
+                      setSidebarTab(next);
+                      document.getElementById(`${sidebarContentId}-${next}-tab`)?.focus();
+                    }}>{label}</button>
+                ))}
               </div>
-              {!editing && artistRelations}
-              {!editing && viewAddon?.ui && <AddonControlPanel
-                addon={viewAddon}
-                controller={controller}
-                reading
-                compact={compactControls}
-                onToggleExpanded={hasPrimaryControls ? () => setControlsExpanded((expanded) => !expanded) : undefined}
-              />}
+              <div role="tabpanel" id={`${sidebarContentId}-versions`} aria-labelledby={`${sidebarContentId}-versions-tab`}
+                hidden={sidebarTab !== 'versions'} tabIndex={0}>
+                {versionLinks ? <div className="host-reading-versions">
+                  <h2>Versões da música</h2>
+                  {versionLinks}
+                </div> : <p>Nenhuma versão alternativa disponível.</p>}
+                <ChartPopularity statistics={statistics} />
+              </div>
+              <div role="tabpanel" id={`${sidebarContentId}-artist`} aria-labelledby={`${sidebarContentId}-artist-tab`}
+                hidden={sidebarTab !== 'artist'} tabIndex={0}>
+                {!editing && artistRelations ? artistRelations : <p>Relações do artista indisponíveis.</p>}
+              </div>
+              <div role="tabpanel" id={`${sidebarContentId}-settings`} aria-labelledby={`${sidebarContentId}-settings-tab`}
+                hidden={sidebarTab !== 'settings'} tabIndex={0}>
+                {!editing && viewAddon?.ui && <AddonControlPanel addon={viewAddon} controller={controller} reading />}
+                <div className="host-reading-actions">
+                  {!showReadingStatus && favoriteButton}
+                  {externalLinks.length > 0 && <ReadingMediaLinks key={`${contentUrl}:${sidebarExpanded}`}
+                    links={externalLinks} title={renderedTitle} />}
+                  {editorAvailable && (
+                    <button type="button" className="host-article-edit-button" onClick={() => onEditChange?.(!editing)}>
+                      {editing ? '← Back to reading' : 'Edit'}
+                    </button>
+                  )}
+                  <details className="host-rendered-more">
+                    <summary>More</summary>
+                    <div className="host-article-links">
+                      <button
+                        type="button"
+                        className="host-article-original-link"
+                        disabled={typeof originalText !== 'string'}
+                        onClick={() => {
+                          if (typeof originalText === 'string') void copyChart(() => originalText, 'Cifra original copiada.');
+                        }}
+                      >
+                        {originalText === undefined ? 'Carregando cifra original…' : originalText === null ? 'Cifra original indisponível' : 'Copiar cifra original'}
+                      </button>
+                      {localChartRecordUrl && fetchLocalResource && <button
+                        type="button"
+                        className="host-article-original-link"
+                        onClick={() => void copyChart(async () => {
+                          const response = await fetchLocalResource(localChartRecordUrl);
+                          if (!response.ok) throw new Error('Stored chart unavailable');
+                          return response.text();
+                        }, 'Registro da cifra no IndexedDB copiado.')}
+                      >
+                        Copiar registro do IndexedDB (JSON)
+                      </button>}
+                      {clipboard && <>
+                        <button
+                          type="button"
+                          className="host-article-original-link"
+                          onClick={() => void copyChart(() => clipboard.currentText(), 'Cifra no tom atual copiada.')}
+                        >
+                          Copiar cifra no tom atual
+                        </button>
+                        <button
+                          type="button"
+                          className="host-article-original-link"
+                          disabled={typeof originalText !== 'string'}
+                          onClick={() => void copyChart(renderDiagnosticsJson, 'Diagnóstico de renderização copiado.')}
+                        >
+                          Copiar diagnóstico (JSON)
+                        </button>
+                        <button
+                          type="button"
+                          className="host-article-original-link"
+                          disabled={typeof originalText !== 'string'}
+                          onClick={downloadDiagnostics}
+                        >
+                          Baixar diagnóstico (.json)
+                        </button>
+                        {debugUrl && <a
+                          className="host-article-original-link"
+                          href={debugUrl}
+                          target="_blank"
+                          rel="noopener"
+                        >
+                          Abrir depuração ↗
+                        </a>}
+                      </>}
+                      {copyStatus && <span role="status">{copyStatus}</span>}
+                      {contentUrl && (
+                        <a className="host-article-original-link" href={contentUrl} target="_blank" rel="noreferrer">
+                          Open the content URL ↗
+                        </a>
+                      )}
+                    </div>
+                  </details>
+                </div>
+              </div>
+              {rankingDetails && <div role="tabpanel" id={`${sidebarContentId}-ranking`}
+                aria-labelledby={`${sidebarContentId}-ranking-tab`} hidden={sidebarTab !== 'ranking'} tabIndex={0}>
+                {rankingDetails}
+              </div>}
             </div>
           </aside>
           <section className="host-article-section">

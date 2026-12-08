@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { fetchFullRanking, isRankingContribution, type FeaturedMeeting, type RankingItem, type RankingContribution } from '../repertorio-integration';
+import { collectMeetingLyrics } from '../meeting-lyrics';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react';
+import { fetchFullRanking, isRankingContribution, localRepertorioOrigin, type FeaturedMeeting, type RankingItem, type RankingContribution } from '../repertorio-integration';
 import { href, Link, meetingSongFromRoute, meetingSongRoute, navigate, ROUTES } from '../router';
 import { httpUrl, type SearchResultRow } from '../search';
 import { SearchResultPage } from './SearchResultPage';
 
-type FindChart = (song: RankingItem, signal: AbortSignal) => Promise<SearchResultRow | null>;
+type FindChart = (song: Pick<RankingItem, 'songId' | 'title' | 'artist' | 'artistName'>, signal: AbortSignal) => Promise<SearchResultRow | null>;
 type ViewerProps = Pick<ComponentProps<typeof SearchResultPage>,
   'fetchResource' | 'fetchLocalResource' | 'viewProvider' | 'viewAddon' | 'editorProvider' |
   'editRequested' | 'onEditChange' | 'onArtistSearch'>;
 
 const RANKING_VIEW_KEY = 'peekmosaic:meeting-view';
 const VOTERS_KEY = 'peekmosaic:meeting-voters';
+const TRANSPOSE_DELAY_MS = 1_000;
 
 function readPreference(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -62,53 +64,162 @@ export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
   const [unknown, setUnknown] = useState(() => new Set(readUnknownSongs(unknownKey)));
   const [voters, setVoters] = useState<Map<string, RankingContribution[]>>();
   const [connectionError, setConnectionError] = useState(false);
-  const pendingConnection = useRef<{ popup: Window; request: string } | null>(null);
+  const [lyricsStatus, setLyricsStatus] = useState('');
+  const [syncingLyrics, setSyncingLyrics] = useState(false);
+  const pendingConnection = useRef<{
+    popup: Window; request: string; controller: AbortController; total?: number; monitor: number;
+  } | null>(null);
+  const [transposeStatus, setTransposeStatus] = useState<{ songId: string; text: string; failed?: boolean }>();
+  const transposeTimers = useRef(new Map<string, number>());
+  const queuedTranspose = useRef(new Map<string, number>());
+  const transposeWrites = useRef(Promise.resolve());
+  const playbackWrites = useRef(Promise.resolve());
+  const lyricsSources = useRef({ findChart, fetchLocalResource: viewer.fetchLocalResource, viewProvider: viewer.viewProvider });
+  useEffect(() => {
+    lyricsSources.current = { findChart, fetchLocalResource: viewer.fetchLocalResource, viewProvider: viewer.viewProvider };
+  }, [findChart, viewer.fetchLocalResource, viewer.viewProvider]);
   const repertorioOrigin = new URL(meeting.rankingApiUrl).origin;
+  const localConductor = localRepertorioOrigin() === repertorioOrigin && window.location.port === '5280';
+
+  const writeConductor = useCallback(async (songId: string, update: { transpose: number } | { playing: true }) => {
+    try {
+      const url = `${repertorioOrigin}/api/v1/conductor/${encodeURIComponent(meeting.id)}/${encodeURIComponent(songId)}`;
+      const response = await fetch(url, {
+        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(update),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }, [meeting.id, repertorioOrigin]);
+
+  const sendTranspose = useCallback((songId: string, transpose: number, retry = false) => {
+    if (!localConductor || !Number.isInteger(transpose) || Math.abs(transpose) > 11) return;
+    if (!retry && queuedTranspose.current.get(songId) === transpose) return;
+    queuedTranspose.current.set(songId, transpose);
+    clearTimeout(transposeTimers.current.get(songId));
+    const timer = window.setTimeout(() => {
+      transposeTimers.current.delete(songId);
+      transposeWrites.current = transposeWrites.current.then(async () => {
+        if (queuedTranspose.current.get(songId) !== transpose) return;
+        const failed = !await writeConductor(songId, { transpose });
+        if (queuedTranspose.current.get(songId) === transpose) {
+          setTransposeStatus({ songId, failed, text: failed
+            ? 'Tom não enviado. Verifique a conexão administrativa e tente novamente.'
+            : `Tom do encontro atualizado (${transpose > 0 ? '+' : ''}${transpose}).` });
+        }
+      });
+    }, TRANSPOSE_DELAY_MS);
+    transposeTimers.current.set(songId, timer);
+  }, [localConductor, writeConductor]);
 
   useEffect(() => {
     const receive = (event: MessageEvent<unknown>) => {
       const pending = pendingConnection.current;
       if (!pending || event.origin !== repertorioOrigin || event.source !== pending.popup) return;
       const message = event.data;
-      if (!message || typeof message !== 'object' || !('type' in message) || message.type !== 'repertorio:ranking-contributions'
-        || !('request' in message) || message.request !== pending.request || !('data' in message)) return;
+      if (!message || typeof message !== 'object' || !('type' in message)
+        || !('request' in message) || message.request !== pending.request) return;
+      if (message.type === 'repertorio:ranking-lyrics-result' && pending.total !== undefined
+        && 'saved' in message && typeof message.saved === 'number' && 'failed' in message) {
+        setLyricsStatus(message.failed
+          ? `Envio interrompido. ${message.saved} cifras gravadas. Abra a conexão para tentar novamente.`
+          : `${message.saved} de ${pending.total} cifras sincronizadas ao Repertório.`);
+        setSyncingLyrics(false);
+        clearInterval(pending.monitor);
+        pendingConnection.current = null;
+        pending.popup.close();
+        return;
+      }
+      if (message.type !== 'repertorio:ranking-contributions' || !('data' in message)
+        || pending.total !== undefined) return;
       const data = message.data;
       if (!data || typeof data !== 'object' || !('meetingId' in data) || data.meetingId !== meeting.id
         || !('items' in data) || !Array.isArray(data.items)) return;
       const names = new Map<string, RankingContribution[]>();
+      const songs: { songId: string; title: string; artistName?: string }[] = [];
       for (const item of data.items as unknown[]) {
         if (!item || typeof item !== 'object' || !('songId' in item) || typeof item.songId !== 'string'
           || !('contributions' in item) || !Array.isArray(item.contributions)) continue;
         names.set(item.songId, item.contributions.filter(isRankingContribution));
+        if ('title' in item && typeof item.title === 'string') {
+          songs.push({ songId: item.songId, title: item.title,
+            artistName: 'artistName' in item && typeof item.artistName === 'string' ? item.artistName : undefined });
+        }
       }
-      pendingConnection.current = null;
-      pending.popup.close();
       setVoters(names);
       setConnectionError(false);
+      if (!('acceptsChartRecords' in data) || data.acceptsChartRecords !== true) {
+        clearInterval(pending.monitor);
+        pendingConnection.current = null;
+        pending.popup.close();
+        setSyncingLyrics(false);
+        setLyricsStatus('Esta instância do Repertório ainda não recebe cifras completas.');
+        return;
+      }
+      pending.total = songs.length;
+      setLyricsStatus(`Lendo cifras locais: 0 de ${songs.length}.`);
+      const { findChart, fetchLocalResource, viewProvider } = lyricsSources.current;
+      const signal = pending.controller.signal;
+      void collectMeetingLyrics(songs, findChart, fetchLocalResource, signal,
+        (done) => setLyricsStatus(`Lendo cifras locais: ${done} de ${songs.length}.`),
+        localConductor ? async (url) => (await viewProvider?.readingDetails?.({ url }))?.transposeNumber : undefined)
+        .then((items) => {
+          if (signal.aborted) return;
+          setLyricsStatus(`Enviando ${items.length} cifras ao Repertório…`);
+          pending.popup.postMessage({
+            type: 'peekmosaic:ranking-lyrics', request: pending.request, items,
+          }, repertorioOrigin);
+        }).catch(() => {
+          if (signal.aborted) return;
+          clearInterval(pending.monitor);
+          pendingConnection.current = null;
+          pending.popup.close();
+          setSyncingLyrics(false);
+          setLyricsStatus('Falha ao preparar as cifras. Abra a conexão para tentar novamente.');
+        });
     };
     window.addEventListener('message', receive);
     return () => {
       window.removeEventListener('message', receive);
-      pendingConnection.current?.popup.close();
+      const pending = pendingConnection.current;
+      if (pending) {
+        clearInterval(pending.monitor);
+        pending.controller.abort();
+        pending.popup.close();
+      }
       pendingConnection.current = null;
     };
-  }, [meeting.id, repertorioOrigin]);
+  }, [localConductor, meeting.id, repertorioOrigin]);
 
   const connectVoters = () => {
     const request = crypto.randomUUID();
     const url = new URL('/admin/peekmosaic', repertorioOrigin);
     url.search = new URLSearchParams({ origin: window.location.origin, meeting: meeting.id, request }).toString();
-    pendingConnection.current?.popup.close();
     const popup = window.open(url.href, '_blank', 'popup,width=540,height=460');
-    pendingConnection.current = popup ? { popup, request } : null;
     setConnectionError(!popup);
+    if (!popup) return;
+    const controller = new AbortController();
+    const monitor = window.setInterval(() => {
+      if (!popup.closed) return;
+      clearInterval(monitor);
+      controller.abort();
+      pendingConnection.current = null;
+      setSyncingLyrics(false);
+      setLyricsStatus('Conexão encerrada. Abra novamente para sincronizar as cifras.');
+    }, 500);
+    pendingConnection.current = { popup, request, controller, monitor };
+    setSyncingLyrics(true);
+    setLyricsStatus('Aguardando a conexão administrativa…');
   };
 
   const voterConnection = (
     <>
-      <button className="host-meeting-unknown" type="button" onClick={connectVoters}>
-        {voters ? 'Atualizar nomes dos votos' : 'Consultar votos como administrador'}
+      <button className="host-meeting-unknown" type="button" onClick={connectVoters} disabled={syncingLyrics}>
+        {voters ? 'Atualizar votos e sincronizar cifras' : 'Conectar como administrador e sincronizar cifras'}
       </button>
+      {lyricsStatus && <span role="status">{lyricsStatus}</span>}
       {connectionError && <span role="alert">Permita a abertura da janela do Repertório.</span>}
     </>
   );
@@ -138,6 +249,15 @@ export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
   const selection = meetingSongFromRoute(route);
   const index = items?.findIndex((item) => item.songId === selection?.songId) ?? -1;
   const song = items?.[index];
+  const playingSongId = song?.songId;
+  useEffect(() => {
+    if (!localConductor || !playingSongId) return;
+    let superseded = false;
+    playbackWrites.current = playbackWrites.current.then(async () => {
+      if (!superseded) await writeConductor(playingSongId, { playing: true });
+    });
+    return () => { superseded = true; };
+  }, [localConductor, playingSongId, voters, writeConductor]);
   const previous = index > 0 ? items?.slice(0, index).reverse().find((item) => !unknown.has(item.songId)) : undefined;
   const next = index >= 0 ? items?.slice(index + 1).find((item) => !unknown.has(item.songId)) : undefined;
 
@@ -174,7 +294,7 @@ export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
           savePreference(VOTERS_KEY, event.target.checked ? 'show' : 'hide');
         }} /> Mostrar quem votou</label>
       </div>
-      {showVoters && voterConnection}
+      {voterConnection}
       {items.length === 0 ? <p>O ranking ainda está vazio.</p> : table ? (
         <div className="host-meeting-table-scroll">
           <table className="host-meeting-table" aria-label="Ranking de músicas">
@@ -217,29 +337,36 @@ export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
     return true;
   };
 
-  return (
-    <>
-      <section className="host-meeting-song-summary" aria-label="Resumo da música no ranking">
-        <nav className="host-meeting-navigation" aria-label="Navegação pelo ranking">
-          <Link to={ROUTES.meeting} className="host-meeting-rank-back">Voltar ao ranking</Link>
-          <div className="host-meeting-pager">
-            {previous && <Link to={meetingSongRoute(previous.songId)} className="host-meeting-previous"
-              aria-label={`Anterior: ${previous.title}`}><span aria-hidden="true">←</span> Anterior</Link>}
-            <span className="host-meeting-position"><strong>{song.position}</strong> de {items.length}</span>
-            {next && <Link to={meetingSongRoute(next.songId)} className="host-meeting-next"
-              aria-label={`Próxima: ${next.title}`}>Próxima <span aria-hidden="true">→</span></Link>}
-          </div>
-        </nav>
-        <div className="host-meeting-summary-details">
-          <strong className="host-meeting-score">{song.points} <small>pontos</small></strong>
-          {voters && renderVoters(song.songId)}
-          {voterConnection}
+  const rankingDetails = (
+    <section className="host-meeting-song-summary" aria-label="Resumo da música no ranking">
+      <nav className="host-meeting-navigation" aria-label="Navegação pelo ranking">
+        <Link to={ROUTES.meeting} className="host-meeting-rank-back">Voltar ao ranking</Link>
+        <div className="host-meeting-pager">
+          {previous && <Link to={meetingSongRoute(previous.songId)} className="host-meeting-previous"
+            aria-label={`Anterior: ${previous.title}`}><span aria-hidden="true">←</span> Anterior</Link>}
+          <span className="host-meeting-position"><strong>{song.position}</strong> de {items.length}</span>
+          {next && <Link to={meetingSongRoute(next.songId)} className="host-meeting-next"
+            aria-label={`Próxima: ${next.title}`}>Próxima <span aria-hidden="true">→</span></Link>}
         </div>
-      </section>
-      <RankedChart key={song.songId} song={song} versionUrl={selection.versionUrl}
-        findChart={findChart} viewer={viewer} onMove={move} />
-    </>
+      </nav>
+      <div className="host-meeting-summary-details">
+        <strong className="host-meeting-score">{song.points} <small>pontos</small></strong>
+        {voters && renderVoters(song.songId)}
+        {voterConnection}
+        {transposeStatus?.songId === song.songId && (
+          <div role="status">
+            {transposeStatus.text}
+            {transposeStatus.failed && <button type="button" className="host-meeting-unknown" onClick={() => {
+              const value = queuedTranspose.current.get(song.songId);
+              if (value !== undefined) sendTranspose(song.songId, value, true);
+            }}>Reenviar tom</button>}
+          </div>
+        )}
+      </div>
+    </section>
   );
+  return <RankedChart key={song.songId} song={song} versionUrl={selection.versionUrl}
+    findChart={findChart} viewer={viewer} onMove={move} rankingDetails={rankingDetails} sendTranspose={sendTranspose} />;
 }
 
 function MeetingArtistPortrait({ song, findChart }: { song: RankingItem; findChart: FindChart }) {
@@ -269,15 +396,20 @@ function MeetingArtistPortrait({ song, findChart }: { song: RankingItem; findCha
   );
 }
 
-function RankedChart({ song, versionUrl, findChart, viewer, onMove }: {
+function RankedChart({ song, versionUrl, findChart, viewer, onMove, rankingDetails, sendTranspose }: {
   song: RankingItem;
   versionUrl?: string;
   findChart: FindChart;
   viewer: ViewerProps;
+  rankingDetails: ReactNode;
+  sendTranspose: (songId: string, transpose: number) => void;
   onMove: (direction: -1 | 1) => boolean;
 }) {
   const [chart, setChart] = useState<SearchResultRow | null>();
   const [error, setError] = useState(false);
+  const onReadingTranspose = useCallback((transpose: number) => {
+    sendTranspose(song.songId, transpose);
+  }, [sendTranspose, song.songId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -302,6 +434,7 @@ function RankedChart({ song, versionUrl, findChart, viewer, onMove }: {
 
   if (error || !chart) return (
     <section className="host-meeting-page">
+      {rankingDetails}
       <h1>{song.title}</h1>
       {(song.artist?.name || song.artistName) && <p>{song.artist?.name || song.artistName}</p>}
       <p role="status">{error ? 'Não foi possível consultar o catálogo de cifras.'
@@ -313,5 +446,5 @@ function RankedChart({ song, versionUrl, findChart, viewer, onMove }: {
   return <SearchResultPage {...viewer} key={contentUrl} contentUrl={contentUrl} result={chart} ready
     backRoute={ROUTES.meeting} backLabel="← Voltar ao ranking" onBackToResults={() => navigate(ROUTES.meeting)}
     versionRoute={(url) => meetingSongRoute(song.songId, url)}
-    onMoveBetweenResults={onMove} />;
+    rankingDetails={rankingDetails} onReadingTranspose={versionUrl ? undefined : onReadingTranspose} onMoveBetweenResults={onMove} />;
 }

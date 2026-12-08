@@ -1,6 +1,6 @@
 /**
  * Stops all development environment processes:
- * host-app (:5280), HTTP add-on (:5295), and in-process add-ons
+ * host-app (:5280), Repertório (:5290), HTTP add-on (:5295), and in-process add-ons
  * (:5305, :5308, :5309), and Tab Renderer debugger (:5310), including leftover dev-all orphans.
  * Usage: pnpm kill-all
  * Sends SIGTERM and, if a process persists, SIGKILL.
@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 
 const PORTS = [
   5280,
+  5290,
   5295,
   5305, 5308, 5309, 5310,
 ];

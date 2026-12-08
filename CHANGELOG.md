@@ -4,6 +4,14 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.34.0] - 2026-12-08
+
+- Add a mobile reading header and sidebar tabs for versions, artist relations, settings, and ranking.
+- Synchronize original local chart records with Repertório do Encontro.
+- Share the current song and transposition from the local administrator session.
+- Start the local Repertório server alongside PeekMosaic.
+- Publish fixed add-on release 1.28.0 with artist genres in catalog exports.
+
 ## [1.33.0] - 2026-12-07
 
 - Add artist portraits, a table view, and per-meeting song skipping to the ranking.

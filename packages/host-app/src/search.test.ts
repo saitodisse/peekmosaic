@@ -448,8 +448,7 @@ it('resolves ranking entries by title and artist, including matches beyond the f
     .mockResolvedValueOnce({ metas: [meta('correct', 'Agua de Beber', 'TOM JOBIM')] }),
   };
   await expect(findMeetingChart({
-    position: 2, songId: 'agua', title: 'Água de Beber', artist: { name: 'Tom Jobim', imageUrl: null },
-    points: 6, votes: 1, vetoes: 0,
+    songId: 'agua', title: 'Água de Beber', artist: { name: 'Tom Jobim', imageUrl: null },
   }, [addon], [], client, {}, new AbortController().signal)).resolves.toMatchObject({ id: 'correct' });
   expect(client.search).toHaveBeenNthCalledWith(2, 'https://example.test/charts/', 'chart',
     'Água de Beber Tom Jobim', { limit: 10, cursor: 'second' });

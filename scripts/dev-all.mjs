@@ -1,13 +1,14 @@
 /**
- * Starts host-app, each add-on, and the Tab Renderer debugger as independent processes.
+ * Starts host-app, the add-ons, the Tab Renderer debugger, and the adjacent Repertório checkout.
  * Usage: pnpm dev
- * Ports: host-app :5280 · HTTP add-on :5295 · in-process add-ons :5305, :5308, :5309 · debugger :5310
+ * Ports: host-app :5280 · Repertório :5290 · HTTP add-on :5295 · in-process add-ons :5305, :5308, :5309 · debugger :5310
  *
  * When a development server is added, removed, or changes its port,
  * synchronize `PORTS` and the orphan patterns in
  * `scripts/kill-all.mjs`.
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const OPEN_BROWSER = process.argv.includes('--open');
@@ -29,8 +30,9 @@ const ADDON_SERVERS = [
   { packageName: '@addons/addon-chord-editor', port: 5309 },
 ];
 
-function startProcess(command, args) {
+function startProcess(command, args, cwd) {
   return spawn(command, args, {
+    cwd,
     stdio: 'inherit',
     detached: useProcessGroups,
     shell: !useProcessGroups && command === 'pnpm',
@@ -56,6 +58,13 @@ const children = [
     [fileURLToPath(new URL('./build-tab-renderer-debug.mjs', import.meta.url))],
   ),
 ];
+
+const repertorioRoot = new URL('../../repertorio-do-encontro/', import.meta.url);
+if (existsSync(new URL('package.json', repertorioRoot))) {
+  children.push(startProcess('pnpm', ['dev'], fileURLToPath(repertorioRoot)));
+} else {
+  console.log('[dev] Repertório checkout not found alongside PeekMosaic.');
+}
 
 if (isWSL) {
   console.log('[dev] WSL detected — open a Windows browser at:');

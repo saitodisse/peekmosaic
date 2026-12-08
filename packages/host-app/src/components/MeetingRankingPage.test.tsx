@@ -19,7 +19,7 @@ it('opens ranked charts and follows ranking order across API pages, independentl
   vi.stubGlobal('fetch', vi.fn(async (url: URL) => Response.json(url.searchParams.has('cursor')
     ? { items: [second], nextCursor: null }
     : { items: [first], nextCursor: 'next' })));
-  const findChart = vi.fn(async (song: RankingItem) => ({
+  const findChart = vi.fn(async (song: Pick<RankingItem, 'songId' | 'title'>) => ({
     key: song.songId, id: song.songId, name: song.title, type: 'chart', sourceAddonId: 'catalogue',
     sourceAddonName: 'Catálogo', sourceManifestUrl: 'https://example.org/manifest.json',
     url: `https://example.org/chart/${song.songId}/content.txt`, description: '',
@@ -32,13 +32,17 @@ it('opens ranked charts and follows ranking order across API pages, independentl
       { label: 'Simplificada', url: versionUrl },
     ],
   }));
+  const viewProvider = { render: () => ({ html: '<pre>C D G</pre>', title: 'Cifra' }) };
+  const scrollIntoView = vi.fn();
+  const previousScrollIntoView = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scrollIntoView;
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
   const show = async (route: string) => {
     window.history.replaceState(null, '', `/?q=outra+musica&categories=Jazz#${route}`);
     await act(async () => root.render(<MeetingRankingPage meeting={meeting} route={route}
-      findChart={findChart} viewer={{ fetchResource }} />));
+      findChart={findChart} viewer={{ fetchResource, viewProvider }} />));
   };
   try {
     await show('/meeting');
@@ -48,7 +52,17 @@ it('opens ranked charts and follows ranking order across API pages, independentl
 
     await show(meetingSongRoute('z'));
     expect(container.querySelector('pre')?.textContent).toBe('C D G');
-    expect(container.textContent).toContain('Consultar votos como administrador');
+    const sidebar = container.querySelector('.host-reading-sidebar')!;
+    const tabs = [...sidebar.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Versões', 'Relações do artista', 'Configurações', 'Ranking']);
+    expect(tabs[3].getAttribute('aria-selected')).toBe('true');
+    const summary = sidebar.querySelector('section[aria-label="Resumo da música no ranking"]');
+    expect(summary?.querySelector('.host-meeting-score')?.textContent).toBe('6 pontos');
+    expect(summary?.querySelector('a[aria-label="Próxima: Água"]')?.getAttribute('href')).toBe('#/meeting/a');
+    expect(summary?.closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(false);
+    await act(async () => tabs[0].click());
+    expect(summary?.closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(true);
+    expect(container.textContent).toContain('Conectar como administrador e sincronizar cifras');
     expect(container.querySelector('.host-article-versions a')?.getAttribute('href')).toBe(`#${meetingSongRoute('z', versionUrl)}`);
     expect(container.querySelector('.host-article-back')?.getAttribute('href')).toBe('#/meeting');
     await show(meetingSongRoute('z', versionUrl));
@@ -66,6 +80,7 @@ it('opens ranked charts and follows ranking order across API pages, independentl
     await act(async () => root.unmount());
     container.remove();
     window.history.replaceState(null, '', originalUrl);
+    HTMLElement.prototype.scrollIntoView = previousScrollIntoView;
     vi.unstubAllGlobals();
   }
 });
@@ -116,7 +131,7 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
   }));
   const originalUrl = location.href;
   const fetchRanking = vi.fn(async () => Response.json({ items: songs }));
-  const popup = { close: vi.fn() } as unknown as Window;
+  const popup = { close: vi.fn(), postMessage: vi.fn() } as unknown as Window;
   const open = vi.spyOn(window, 'open').mockReturnValue(popup);
   vi.stubGlobal('fetch', fetchRanking);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -140,14 +155,14 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     expect(fetchRanking).toHaveBeenCalledTimes(1);
     const connect = [...container.querySelectorAll('button')]
-      .find((button) => button.textContent === 'Consultar votos como administrador')!;
+      .find((button) => button.textContent === 'Conectar como administrador e sincronizar cifras')!;
     await act(async () => connect.click());
     const bridge = new URL(String(open.mock.lastCall?.[0]));
     expect(bridge.pathname).toBe('/admin/peekmosaic');
     const data = {
       type: 'repertorio:ranking-contributions', request: bridge.searchParams.get('request'),
-      data: { meetingId: meeting.id, items: songs.map(({ songId }) => ({
-        songId, contributions: [{ name: 'Lia', choice: 'vote' }, { name: 'Rui', choice: 'dislike' }],
+      data: { meetingId: meeting.id, acceptsChartRecords: true, items: songs.map(({ songId, title }) => ({
+        songId, title, contributions: [{ name: 'Lia', choice: 'vote' }, { name: 'Rui', choice: 'dislike' }],
       })) },
     };
     const deliver = (origin: string, source: Window | null) => {
@@ -159,6 +174,14 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     await act(async () => deliver(bridge.origin, popup));
     expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
     expect(rows()[0]?.querySelector('.host-meeting-vetos dd')?.textContent).toBe('Rui');
+    expect(popup.postMessage).toHaveBeenCalledWith({
+      type: 'peekmosaic:ranking-lyrics', request: data.request, items: [],
+    }, bridge.origin);
+    await act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin: bridge.origin, source: popup,
+      data: { type: 'repertorio:ranking-lyrics-result', request: data.request, saved: 0, failed: false },
+    })));
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('0 de 3 cifras sincronizadas ao Repertório.');
     await act(async () => rows()[1]?.querySelector('button')?.click());
     expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
 

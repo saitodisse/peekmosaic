@@ -14,6 +14,10 @@ function tokenizeLyricsLine(line: string) {
   });
 }
 
+export function extractLyrics(body: string): string {
+  return extractLyricsPreview(body, Infinity);
+}
+
 export function extractLyricsPreview(body: string, limit = 100): string {
   const lines: string[] = [];
   let length = 0;

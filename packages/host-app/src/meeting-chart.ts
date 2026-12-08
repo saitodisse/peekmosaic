@@ -6,7 +6,7 @@ function normalized(value: string) {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
-export async function findMeetingChart(song: RankingItem, addons: AddonInstance[], disabled: readonly string[],
+export async function findMeetingChart(song: Pick<RankingItem, 'songId' | 'title' | 'artist' | 'artistName'>, addons: AddonInstance[], disabled: readonly string[],
   client: SearchClient, languages: SearchLanguages, signal: AbortSignal) {
   const artist = song.artist?.name || song.artistName;
   const titleKey = normalized(song.title);

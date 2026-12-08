@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchFeaturedMeeting, normalizeRepertorioOrigin } from './repertorio-integration';
+import { fetchFeaturedMeeting, normalizeRepertorioOrigin, readRepertorioOrigin } from './repertorio-integration';
 
 const origin = 'https://repertorio.example.org';
 
@@ -9,6 +9,16 @@ describe('Repertório integration', () => {
   it('normalizes a secure instance origin and permits localhost for development', () => {
     expect(normalizeRepertorioOrigin(`${origin}/`)).toBe(origin);
     expect(normalizeRepertorioOrigin('http://localhost:3000')).toBe('http://localhost:3000');
+  });
+
+  it('uses the local Repertório even if production is saved in local storage', () => {
+    const getItem = vi.fn(() => origin);
+    const localStorage = { getItem };
+    vi.stubGlobal('window', { location: { hostname: 'localhost' }, localStorage });
+    expect(readRepertorioOrigin()).toBe('http://localhost:5290');
+    expect(getItem).not.toHaveBeenCalled();
+    vi.stubGlobal('window', { location: { hostname: 'www.peekmosaic.com' }, localStorage });
+    expect(readRepertorioOrigin()).toBe(origin);
   });
 
   it('rejects insecure public origins, paths, and credentials', () => {
