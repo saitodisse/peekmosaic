@@ -60,7 +60,7 @@ it('downloads song details, artist portraits and the ten highest scored neighbor
   ]));
   const principal = {
     statistics: { allTimeViews: 90 },
-    id: 'main', title: 'Canção', sourceId: 'artist-portal-scraper',
+    id: 'main', title: 'Canção', genre: { name: 'MPB' }, sourceId: 'artist-portal-scraper',
     sourceUrl: 'https://www.cifraclub.com.br/artist/cancao/',
     artist: { slug: 'artist', name: 'Artist' },
   };
@@ -97,7 +97,7 @@ it('downloads song details, artist portraits and the ten highest scored neighbor
   expect(uncreditedSongDetails).toEqual({ 'Sem crédito': { lyricsPreview: 'Faixa sem artista' } });
   const byId = new Map(artists.map((artist) => [artist.id, artist]));
   expect(byId.get('artist')).toMatchObject({
-    songTitles: ['Canção', 'Instrumental', 'Só alternativa'], imageUrl: chartPortrait,
+    songTitles: ['Canção', 'Instrumental', 'Só alternativa'], imageUrl: chartPortrait, genre: 'MPB',
     songDetails: {
       'Canção': { allTimeViews: 120, lyricsPreview: 'Um verso de teste' },
       'Instrumental': { lyricsPreview: '' },

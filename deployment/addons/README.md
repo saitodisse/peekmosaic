@@ -4,7 +4,7 @@ A fixed release keeps its own manifest, bundle, catalogue function and Monaco fi
 
 Settings exposes branded manifest URLs under `https://www.peekmosaic.com/addons/<version>/...`. The host project proxies those paths to each fixed release project. Keep the original `https://addons-poc-release-<version>.vercel.app` origins active because published manifests and older installed add-ons still use them directly. A host rebrand does not overwrite or move a release; add a matching proxy rule when publishing a new version. Old installation URLs are normalized to the branded alias only for the Settings display. The stored manifest URL remains unchanged, preserving installation identity.
 
-The current host shows the newest available version per add-on and keeps older unique versions inside an accordion. Release 1.27.0 provides Catalogue 1.11.0, Viewer 1.4.5, Editor 1.1.6, and the Tab Renderer debug page. Settings offers Storage from 1.17.0. Earlier releases remain available for existing installs. Local servers remain on localhost. The older 1.15.0 catalogue has a known failure in its plain-text content route. The issue is corrected in 1.16.0.
+The current host shows the newest available version per add-on and keeps older unique versions inside an accordion. Release 1.28.0 provides Catalogue 1.11.1, Viewer 1.4.6, Editor 1.1.7, and the Tab Renderer debug page. Settings offers Storage from 1.17.0. Earlier releases remain available for existing installs. Local servers remain on localhost. The older 1.15.0 catalogue has a known failure in its plain-text content route. The issue is corrected in 1.16.0.
 
 ## Prepare
 
@@ -17,7 +17,7 @@ The current host shows the newest available version per add-on and keeps older u
 1. Create a new Vercel project in the intended team, then deploy the prepared directory to it. For example:
 
    ```sh
-   pnpm exec vercel project create addons-poc-release-1-17-3 --scope <team>
+   pnpm exec vercel project add addons-poc-release-1-17-3 --scope <team>
    pnpm exec vercel project inspect addons-poc-release-1-17-3 --scope <team> --json
    pnpm exec vercel deploy --yes --prod --project addons-poc-release-1-17-3 --scope <team> --cwd temp/addons-poc-release-1-17-3 --local-config temp/addons-poc-release-1-17-3/vercel.json
    ```

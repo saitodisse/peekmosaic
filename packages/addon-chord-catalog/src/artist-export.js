@@ -70,6 +70,7 @@ export function artistAnalysisExport(entries, profiles, baseUrl, previews = new 
     }
     const artist = artists.get(id);
     const { chart } = entry;
+    if (chart.genre && chart.genre.length <= 120) artist.genre ??= chart.genre;
     artist.imageUrl ??= exportPortrait(chart.artist?.image, baseUrl) ?? exportPortrait(artistPortraitUrl({
       sourceId: chart.sourceId, imageUrl: chart.imageUrl,
     }, baseUrl));
