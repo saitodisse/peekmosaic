@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.35.0] - 2026-12-08
+
+- Start a chromatic tuner from the header with one click. Use the microphone to see the detected note, frequency, and tuning deviation.
+
 ## [1.34.0] - 2026-12-08
 
 - Add a mobile reading header and sidebar tabs for versions, artist relations, settings, and ranking.

@@ -2,6 +2,7 @@ import type { AddonInstance } from "@addons-poc/protocol";
 import { useEffect, useRef, useState } from "react";
 import { brandEyesAt, type BrandAudioConfig, type BrandEyes } from "../brand-audio";
 import { Link, ROUTES } from "../router";
+import { GuitarTuner } from "./GuitarTuner";
 import type { FeaturedMeeting } from "../repertorio-integration";
 
 const BRAND_EYE_IMAGES = {
@@ -153,6 +154,7 @@ export function Header({
               Encontro
             </Link>}
             <Link to={ROUTES.home} className="host-header-link" aria-current={activePage === 'home' ? 'page' : undefined}>Início</Link>
+            <GuitarTuner />
             <Link to={ROUTES.favorites} className="host-header-link" aria-current={activePage === 'favorites' ? 'page' : undefined}>
               <span aria-hidden="true">☆</span> Favoritas
             </Link>
