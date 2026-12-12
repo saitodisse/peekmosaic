@@ -129,7 +129,7 @@ function appendBarItem(
 
   if (curr.chordItem) {
     const chordText = chordToText(curr.chordItem.simpleChord);
-    if (style.displayMode === "lyrics" || chordText === "/") {
+    if (style.displayMode === "lyrics") {
       return;
     }
 

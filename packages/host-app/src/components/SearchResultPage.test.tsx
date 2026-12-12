@@ -179,8 +179,44 @@ describe('SearchResultPage', () => {
 
     await act(async () => { editorSupport.resolve(true); });
     expect(container.querySelector('.host-article-card pre')?.textContent).toBe('Am F C G');
-    expect(container.querySelector('.host-article-edit-button')?.textContent).toBe('Edit');
+    expect(container.querySelector('[role=tabpanel]:not([hidden]) .host-article-edit-button')?.textContent).toBe('Edit');
     expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('returns to reading and reloads the chart after the editor saves a draft', async () => {
+    const transition = vi.fn();
+    let onSaved: (() => void) | undefined;
+    const refreshed = deferred<{ html: string }>();
+    const render = vi.fn<ContentViewProvider['render']>(({ refresh }) =>
+      refresh ? refreshed.promise : { html: '<pre>Original chart</pre>' });
+    const viewProvider: ContentViewProvider = { render };
+    const editorProvider: ContentEditorProvider = {
+      supports: () => true,
+      render: (request) => {
+        onSaved = request.onSaved;
+        return { html: '<div>Editor</div>' };
+      },
+    };
+    const show = (editRequested: boolean) => act(async () => {
+      root.render(<SearchResultPage contentUrl={chartUrl} result={chart} ready
+        viewProvider={viewProvider} editorProvider={editorProvider} editRequested={editRequested} onEditChange={transition} />);
+    });
+
+    await show(true);
+    expect(container.querySelector('.host-tab-view')?.textContent).toBe('Editor');
+    expect(transition).not.toHaveBeenCalled();
+
+    await act(async () => onSaved?.());
+    expect(transition).toHaveBeenCalledWith(false);
+    await show(false);
+    expect(render).toHaveBeenLastCalledWith(expect.objectContaining({ url: chartUrl, refresh: true }));
+    expect(container.querySelector('.host-article-section')?.textContent).toBe('Atualizando cifra…');
+    await act(async () => refreshed.resolve({ html: '<pre>Saved draft</pre>' }));
+    expect(container.querySelector('.host-tab-view')?.textContent).toBe('Saved draft');
+
+    transition.mockClear();
+    await act(async () => onSaved?.());
+    expect(transition).not.toHaveBeenCalled();
   });
 
   it('copies the original body separately and uses the current view for text and JSON', async () => {
@@ -348,7 +384,7 @@ describe('SearchResultPage', () => {
     }
   });
 
-  it('keeps versions and safe provider links together outside the chart header', async () => {
+  it('opens Geral by default and keeps provider links below the main actions', async () => {
     const albumUrl = chartUrl.replace('static-and-rain', 'album');
     const fetchResource = vi.fn(async () => new Response(JSON.stringify({
       musicalWork: { artistName: 'Alcione', artistImage: 'https://example.test/alcione.jpg' },
@@ -386,19 +422,25 @@ describe('SearchResultPage', () => {
     expect(container.querySelector('.host-rendered-header img[alt="Retrato de Alcione"]')?.getAttribute('src')).toBe('https://example.test/alcione.jpg');
     const tabs = [...sidebar.querySelectorAll<HTMLButtonElement>('[role=tab]')];
     const openPanel = () => sidebar.querySelector('[role=tabpanel]:not([hidden])');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Versões', 'Relações do artista', 'Configurações']);
-    expect(openPanel()?.querySelector('.host-reading-versions')).toBeTruthy();
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Geral', 'Versões', 'Relações do artista', 'Configurações']);
+    expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
+    const generalPanel = openPanel();
+    const actions = generalPanel?.querySelector('.host-reading-actions');
+    expect(actions?.querySelector('summary')?.textContent).toBe('Mais');
+    expect(actions?.nextElementSibling).toBe(generalPanel?.querySelector('.host-reading-media-links'));
     await act(async () => tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
     expect(document.activeElement).toBe(tabs[1]);
-    expect(openPanel()?.textContent).toContain('Relações do artista indisponíveis');
+    expect(openPanel()?.querySelector('.host-reading-versions')).toBeTruthy();
     await act(async () => tabs[2].click());
-    expect(openPanel()?.querySelector('.host-reading-actions')).toBeTruthy();
+    expect(openPanel()?.textContent).toContain('Relações do artista indisponíveis');
+    await act(async () => tabs[3].click());
+    expect(openPanel()?.querySelector('.host-reading-actions, .host-reading-media-links')).toBeNull();
     const versions = sidebar.querySelector('nav[aria-label="Versões da música"]')!;
     expect(versions.querySelector('[aria-current="page"]')?.textContent).toBe('Principal');
     expect(versions.querySelector('a')?.getAttribute('href')).toBe(`#${resultRoute(albumUrl)}`);
     expect(container.querySelector('.host-rendered-header')?.textContent).toBe(chart.name);
-    const links = [...sidebar.querySelectorAll<HTMLAnchorElement>('.host-reading-actions a')];
-    expect(links).toHaveLength(3);
+    const links = [...sidebar.querySelectorAll<HTMLAnchorElement>('.host-reading-media-links a')];
+    expect(links).toHaveLength(2);
     expect(new URL(links[0]!.href).searchParams.get('search_query')).toBe('Alcione Lá Vem Você');
     expect(new URL(links[1]!.href).searchParams.get('q')).toBe('Alcione Lá Vem Você');
     expect(links[0]!.target).toBe('_blank');
@@ -406,6 +448,43 @@ describe('SearchResultPage', () => {
     expect(sidebar.querySelector('iframe')).toBeNull();
     expect(sidebar.querySelector('.host-reading-media-links button, .host-reading-media-links input')).toBeNull();
     expect(container.textContent).not.toContain('Unsafe');
+  });
+
+  it('keeps the Versões tab selected after following a chart version link', async () => {
+    const albumUrl = chartUrl.replace('static-and-rain', 'album');
+    const query = '?artist=TIAGO+IORC';
+    const fetchResource: typeof fetch = async (url) => Response.json({
+      contentVersions: [
+        { label: 'Principal', url: chartUrl, current: String(url).includes('static-and-rain') },
+        { label: 'Álbum', url: albumUrl, current: String(url).includes('/album/') },
+      ],
+    });
+    const viewProvider: ContentViewProvider = { render: () => ({ html: '<pre>Am F C G</pre>' }) };
+    const show = async (url: string) => {
+      await act(async () => root.render(<SearchResultPage key={url} contentUrl={url}
+        result={chart} ready fromFavorites fetchResource={fetchResource} viewProvider={viewProvider} />));
+    };
+    const selectedTab = () => container.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+
+    try {
+      window.history.replaceState(null, '', `/${query}#${resultRoute(chartUrl, true)}`);
+      await show(chartUrl);
+      expect(selectedTab()).toBe('Geral');
+
+      const versionsTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        .find((tab) => tab.textContent === 'Versões')!;
+      await act(async () => versionsTab.click());
+      const albumLink = container.querySelector<HTMLAnchorElement>('.host-article-versions a')!;
+      await act(async () => albumLink.click());
+
+      expect(window.location.hash).toBe(`#${resultRoute(albumUrl, true)}`);
+      expect(window.location.search).toBe(query);
+      await show(albumUrl);
+      expect(selectedTab()).toBe('Versões');
+      expect(container.querySelector('[role="tabpanel"]:not([hidden]) [aria-current="page"]')?.textContent).toBe('Álbum');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('opens artist relations with portraits, hover details, and direct catalogue navigation', async () => {

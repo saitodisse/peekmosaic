@@ -11,13 +11,15 @@ published catalogue untouched.
 
 Open a catalogue chart from its result page and choose **Edit**. Monaco
 edits the chord-over-lyrics text while the chord viewer supplies a live preview.
-**Save local draft** stores the revision in this browser. **Back to reading**
-shows that draft; **Discard draft** restores the published text. If Monaco
+**Save local draft** stores the revision in this browser and returns to reading
+with the updated chart. A failed save keeps the editor open and shows the
+error. **Discard draft** restores the published text. If Monaco
 cannot load, a plain text area remains available.
 
-This first version does not publish a revision or synchronize it to another
-device. A draft records the checksum of the published text on which it was
-based. If the published text changes, the editor warns about the older base;
+A draft records its most recent save time and the checksum of the published
+text on which it was based. PeekMosaic uses that time to choose among valid
+edits when opening a song that has no favorite version. An administrator can
+share the selected chart and its valid draft through the Repertório ranking. If the published text changes, the editor warns about the older base;
 the viewer does not silently display that draft as current content.
 
 ## How

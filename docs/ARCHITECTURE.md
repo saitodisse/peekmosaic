@@ -31,8 +31,11 @@ consume `addons.chords.drafts`; the editor provides that draft service and
 consumes the viewer and `state-store`. The host's optional
 `host.content-editor` convention accepts a result URL and returns an editing
 view. It does not parse chart text, import Monaco, or know which add-on provides
-the editor. The first release stores drafts only in the browser and does not
-write to the published catalogue.
+the editor. Drafts are stored in the browser. The editor exposes the draft
+save time and source checksum through `addons.chords.drafts.get` for the
+host’s version selection. The separate administrative Repertório
+synchronization can share the selected chart with its valid draft. The
+published catalogue keeps its original content.
 
 The package was published to npm and tested in a clean consumer. Consumer
 packages use `@addons-poc/protocol@1.0.0` from the registry, while the source in

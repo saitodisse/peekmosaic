@@ -21,6 +21,7 @@ export interface EditorSession {
   monacoBase: string;
   initialText: string;
   staleDraft: boolean;
+  onSaved?: () => void;
 }
 
 interface EditorElementConstructor extends CustomElementConstructor {
@@ -47,7 +48,7 @@ addons-chord-editor {
   --editor-primary-text:var(--pm-primary-text, light-dark(white, #172a32));
   --editor-warning:var(--pm-warning, light-dark(#77452a, #e9c46a));
 }
-.chord-editor { display:grid; gap:18px; color:var(--editor-text); }
+.chord-editor { display:grid; gap:18px; padding:clamp(12px, 2vw, 24px); color:var(--editor-text); }
 .chord-editor__notice { margin:0; padding:12px 14px; border:1px solid var(--editor-border); border-radius:8px; background:var(--editor-surface); line-height:1.5; }
 .chord-editor__notice[data-stale="true"] { border-color:var(--editor-warning); color:var(--editor-warning); }
 .chord-editor__grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; }
@@ -62,7 +63,7 @@ addons-chord-editor {
 .chord-editor__textarea { box-sizing:border-box; width:100%; min-height:440px; padding:16px; resize:vertical; border:0; background:var(--editor-field); color:var(--editor-text); font-family:ui-monospace,monospace; line-height:1.5; }
 .chord-editor__preview { min-height:440px; max-height:65vh; overflow:auto; padding:18px; background:var(--editor-field); color:var(--editor-text); }
 .chord-editor__preview [data-tab-root] { zoom: var(--pm-chart-scale, 1.75); }
-.chord-editor__actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.chord-editor__actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding-top:4px; }
 .chord-editor__actions button { min-height:48px; padding:0 14px; border:1px solid var(--editor-border); border-radius:8px; background:var(--editor-primary); color:var(--editor-primary-text); font:inherit; font-weight:650; cursor:pointer; }
 .chord-editor__actions button:disabled { opacity:.5; cursor:not-allowed; }
 .chord-editor__actions .is-secondary { background:transparent; color:var(--editor-text); }
@@ -174,15 +175,18 @@ function EditorSurface({ session }: { session: EditorSession }) {
   async function save(): Promise<void> {
     setBusy(true);
     try {
-      await drafts.save({ sourceUrl: chart.sourceUrl, baseChecksum: chart.sourceChecksum, text: value });
+      const result = await drafts.save({ sourceUrl: chart.sourceUrl, baseChecksum: chart.sourceChecksum, text: value });
+      if (!result.saved) throw new Error('The draft was not persisted.');
       setSavedText(value);
       setStale(false);
-      setStatus('Draft saved in this browser. Return to reading to see it in the viewer.');
+      setStatus('Draft saved in this browser.');
     } catch (reason) {
       setStatus(`Could not save the draft: ${reason instanceof Error ? reason.message : String(reason)}`);
+      return;
     } finally {
       setBusy(false);
     }
+    session.onSaved?.();
   }
 
   async function discard(): Promise<void> {

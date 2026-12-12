@@ -23,6 +23,8 @@ export interface ContentViewRequest {
   type?: string;
   /** Displayed name of the result, used as a title fallback. */
   name?: string;
+  /** Reload the source before rendering after an edit. */
+  refresh?: boolean;
 }
 
 export interface ContentViewResult {

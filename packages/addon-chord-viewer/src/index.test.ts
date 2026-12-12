@@ -101,6 +101,18 @@ describe('manifest', () => {
       draft.baseChecksum = 'older';
       const stale = await provider.render({ url: sourceUrl, type: 'chart' });
       expect(stale?.html).toContain('lanterns');
+
+      payload.chordChart.rawTextChecksum = 'new-source';
+      draft.baseChecksum = 'new-source';
+      draft.text = 'A E\nUpdated draft';
+      const refreshed = await provider.render({ url: sourceUrl, type: 'chart', refresh: true });
+      expect(refreshed?.clipboard?.currentText()).toContain('Updated draft');
+      expect(fetch).toHaveBeenLastCalledWith(sourceUrl, { cache: 'no-cache' });
+
+      draft.text = 'A E\nLatest saved draft';
+      const latest = await provider.render({ url: sourceUrl, type: 'chart' });
+      expect(latest?.clipboard?.currentText()).toContain('Latest saved draft');
+      expect(fetch).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -109,7 +121,7 @@ describe('manifest', () => {
   it('declares one outgoing route per catalogue call it makes', () => {
     const outgoing = manifest.contract.http.filter((entry) => entry.direction === 'outgoing');
     expect(outgoing.map((entry) => entry.id)).toEqual(['catalog-list', 'catalog-text', 'catalog-content']);
-    expect(outgoing.every((entry) => entry.origin === 'https://addons-poc-release-1-28-0.vercel.app')).toBe(true);
+    expect(outgoing.every((entry) => entry.origin === 'https://addons-poc-release-1-29-0.vercel.app')).toBe(true);
   });
 
   it('groups every control for the panel', () => {
@@ -186,6 +198,18 @@ describe('service contract', () => {
     expect(rendered.shapeKey).toBe('A');
     expect(rendered.html).toContain('data-tab-root');
     expect(rendered.parserVersion).toBe('2.2.12');
+  });
+
+  it.each(['e', 'o'] as const)('renders every beat slash in view mode %s', (viewMode) => {
+    const { registry } = createReadyTab();
+    const service = registry.get('addons.chords.viewer') as ChordViewerService;
+    const text = ' A  /  D  E  /       /      A  / D  E  /       /\n           Primeira linha da letra';
+
+    for (const displayMode of ['both', 'chords'] as const) {
+      const rendered = service.render({ text, settings: { viewMode, displayMode, transposeNumber: 2 } });
+      expect(rendered.html.match(/>\/<\/span>/g) ?? []).toHaveLength(6);
+      expect(rendered.playedChords).toEqual(['B', 'E', 'Gb']);
+    }
   });
 
   it('rejects a call that breaks the declared input', () => {

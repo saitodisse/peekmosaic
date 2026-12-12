@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { truncateDescription } from '../search';
 import type { SearchOrderOption, SearchProviderError, SearchResultRow } from '../search';
-import { href, navigate, resultRoute } from '../router';
+import { catalogueResultRoute, href, navigate, resultRoute } from '../router';
 import { catalogueAlbum } from '../catalogue-albums';
 import { catalogueCategories, catalogueCategory, categoryKey } from '../catalogue-categories';
 import { CatalogArtist, CatalogArtwork, CatalogCard, CatalogCards, CatalogSong } from './CatalogCards';
@@ -132,7 +132,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('.host-artist-sidebar, .host-catalog-category-filter')) return;
+      if (target?.closest('.host-artist-sidebar, .host-catalog-category-filter, .host-artist-song-search')) return;
       const searchField = target?.closest<HTMLInputElement>('#global-addon-search');
 
       if (event.key === 'Escape') {
@@ -178,8 +178,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
         const result = results[activeRowIndex];
         if (result) {
           event.preventDefault();
-          const songUrl = result.displayFields?.find((field) => field.id === 'song')?.url ?? result.url;
-          navigate(resultRoute(songUrl));
+          navigate(catalogueResultRoute(result));
         }
         return;
       }
@@ -247,7 +246,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
   const fieldFor = (result: SearchResultRow, id: string) => result.displayFields?.find((field) => field.id === id);
   const renderTitle = (result: SearchResultRow) => {
     const song = fieldFor(result, 'song');
-    return <CatalogSong title={song?.value ?? result.name} href={href(resultRoute(song?.url ?? result.url))} />;
+    return <CatalogSong title={song?.value ?? result.name} href={href(catalogueResultRoute(result))} />;
   };
   const renderArtist = (result: SearchResultRow) => {
     const artist = fieldFor(result, 'artist')?.value;
@@ -419,7 +418,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
                   aria-label={`Abrir ${result.name}`} aria-keyshortcuts="Enter" className="host-search-result-row"
                   ref={(node) => trackRow(index, node)}
                   onClick={(event) => {
-                    if (event.button === 0 && event.target instanceof Element && !event.target.closest('a, button')) navigate(resultRoute(fieldFor(result, 'song')?.url ?? result.url));
+                    if (event.button === 0 && event.target instanceof Element && !event.target.closest('a, button')) navigate(catalogueResultRoute(result));
                   }}>
                   {columns.map((column) => (
                     <td className={`host-catalog-column-${column.id}`} key={column.id}>

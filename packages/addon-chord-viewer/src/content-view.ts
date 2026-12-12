@@ -20,6 +20,7 @@ export interface ContentViewRequest {
   url: string;
   type?: string;
   name?: string;
+  refresh?: boolean;
 }
 
 export interface ContentViewResponse {
@@ -71,11 +72,11 @@ export class ChartContentViewProvider {
     this.client = options.client ?? new CatalogClient();
   }
 
-  private async chartFor(url: string): Promise<CachedChart | undefined> {
-    const cached = this.charts.get(url);
+  private async chartFor(url: string, refresh = false): Promise<CachedChart | undefined> {
+    const cached = refresh ? undefined : this.charts.get(url);
     if (cached) return cached;
 
-    const chart = await this.client.chartFromUrl(url);
+    const chart = refresh ? await this.client.chartFromUrl(url, true) : await this.client.chartFromUrl(url);
     // Only a payload that declares the chord-chart notation is ours to render.
     if (chart.notationFormat !== SUPPORTED_NOTATION) return undefined;
 
@@ -110,7 +111,7 @@ export class ChartContentViewProvider {
     const url = String(request?.url ?? '').trim();
     if (!url) return undefined;
 
-    const entry = await this.chartFor(url);
+    const entry = await this.chartFor(url, request.refresh);
     if (!entry) return undefined;
 
     // The page may be opening another chart, and the controls kept for a chart
@@ -122,7 +123,7 @@ export class ChartContentViewProvider {
     const settings = await this.options.settings();
     // The same chart with the same controls renders the same view, so a second
     // call — a re-mount or a response that changed nothing — reuses the first.
-    const signature = `${url}|${chart.text}|${chart.key ?? ''}|${JSON.stringify(settings)}`;
+    const signature = `${url}|${chart.text}|${chart.key ?? ''}|${entry.title ?? ''}|${JSON.stringify(settings)}`;
     if (this.lastRender?.signature !== signature) {
       const rendered = renderChart({
         text: chartText(chart, settings),

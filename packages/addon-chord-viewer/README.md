@@ -51,7 +51,9 @@ it is not.
 The add-on also provides the service the host asks for a rendered result:
 `host.content-view`, with one method, `render({ url, type, name })`. It reads the
 chart behind the content URL and returns the same HTML as the tab, using the
-controls the person already chose. A URL whose payload does not declare the
+controls the person already chose. After a draft save, the host requests a
+source refresh and the viewer reads the latest draft. Standalone `/` marks on
+chord lines remain visible when chords are shown, in both reading layouts. A URL whose payload does not declare the
 `chord-over-lyrics` notation is declined, so results from other add-ons keep
 their own layout.
 

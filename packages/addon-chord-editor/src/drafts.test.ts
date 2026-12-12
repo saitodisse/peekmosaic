@@ -26,7 +26,7 @@ describe('local chord drafts', () => {
     const sourceUrl = 'http://localhost:5295/text/chart/harbor-light/content.json';
     expect(await drafts.get({ sourceUrl })).toEqual({ found: false });
     await drafts.save({ sourceUrl, baseChecksum: 'original', text: '[Verse]\nA D' });
-    expect(await drafts.get({ sourceUrl })).toEqual({ found: true, text: '[Verse]\nA D', baseChecksum: 'original' });
+    expect(await drafts.get({ sourceUrl })).toEqual({ found: true, text: '[Verse]\nA D', baseChecksum: 'original', updatedAt: '2026-09-25T00:00:00.000Z' });
     expect(values.get(draftKey(sourceUrl))).toMatchObject({ updatedAt: '2026-09-25T00:00:00.000Z' });
     await drafts.remove({ sourceUrl });
     expect(await drafts.get({ sourceUrl })).toEqual({ found: false });

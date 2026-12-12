@@ -26,11 +26,12 @@ const draftResult = payload('Draft lookup result.', object('Local draft result.'
   found: { type: 'boolean', description: 'Whether a draft exists.', classification: 'personal' },
   text: string('Locally edited chart text.', 'personal'),
   baseChecksum: string('Checksum of the source used when editing.', 'personal'),
+  updatedAt: string('Last save time.', 'personal', 'date-time'),
 }, ['found']));
 
 export const manifest = defineAddonManifest({
   id: 'chord-editor',
-  version: '1.1.7',
+  version: '1.1.8',
   name: 'Chord Chart Editor',
   description: 'Edits chord charts locally with Monaco and a live preview from the chord viewer.',
   author: 'AC Team',
@@ -148,7 +149,7 @@ export const manifest = defineAddonManifest({
     }],
     http: [{
       id: 'chart-content', direction: 'outgoing', method: 'GET',
-      origin: 'https://addons-poc-release-1-28-0.vercel.app', path: '/chord-catalog/text/chart/{id}/content.json',
+      origin: 'https://addons-poc-release-1-29-0.vercel.app', path: '/chord-catalog/text/chart/{id}/content.json',
       purpose: 'Reads the published chart and checksum before local editing.',
       returns: payload('Structured chart payload.', object('Chart payload.')),
     }],

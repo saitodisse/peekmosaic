@@ -14,6 +14,7 @@ export interface DraftLookupResult {
   found: boolean;
   text?: string;
   baseChecksum?: string;
+  updatedAt?: string;
 }
 
 export interface DraftService {
@@ -44,7 +45,7 @@ export class LocalChordDrafts implements DraftService {
     if (!draft || draft.sourceUrl !== sourceUrl || typeof draft.text !== 'string' || typeof draft.baseChecksum !== 'string') {
       return { found: false };
     }
-    return { found: true, text: draft.text, baseChecksum: draft.baseChecksum };
+    return { found: true, text: draft.text, baseChecksum: draft.baseChecksum, updatedAt: draft.updatedAt };
   }
 
   async save({ sourceUrl, baseChecksum, text }: { sourceUrl: string; baseChecksum: string; text: string }): Promise<{ saved: boolean }> {

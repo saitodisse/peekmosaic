@@ -112,6 +112,17 @@ function LoadingState({ title }: { title: string }) {
   );
 }
 
+function navigateChartVersion(route: string, keepVersionsOpen: boolean) {
+  const catalogueResultUrl = window.history.state?.catalogueResultUrl;
+  if (!keepVersionsOpen && !catalogueResultUrl) {
+    navigate(route);
+    return;
+  }
+
+  window.history.pushState({ catalogueResultUrl, chartSidebarTab: keepVersionsOpen ? 'versions' : undefined }, '', href(route));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, rankingDetails, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, onReadingTranspose, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
   const [details, setDetails] = useState<SearchResultDetails | null>(null);
   const [originalText, setOriginalText] = useState<string | null | undefined>(undefined);
@@ -124,8 +135,9 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const [editorView, setEditorView] = useState<ContentViewResult | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const editing = editRequested && editorAvailable && !loading;
-  const [sidebarTab, setSidebarTab] = useState(rankingDetails ? 'ranking' : 'versions');
+  const [sidebarTab, setSidebarTab] = useState(() => window.history.state?.chartSidebarTab === 'versions' ? 'versions' : 'general');
   const sidebarTabs = [
+    { id: 'general', label: 'Geral' },
     { id: 'versions', label: 'Versões' },
     { id: 'artist', label: 'Relações do artista' },
     { id: 'settings', label: 'Configurações' },
@@ -145,6 +157,8 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const scrolledContentUrlRef = useRef<string | null>(null);
   const resultRef = useRef(result);
   resultRef.current = result;
+  const onEditChangeRef = useRef(onEditChange);
+  onEditChangeRef.current = onEditChange;
 
   const editorRequest = useCallback((url: string) => {
     const currentResult = resultRef.current;
@@ -155,8 +169,9 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
     };
   }, []);
 
-  const loadView = useCallback(async (url: string): Promise<ContentViewResult | undefined> => requestContentView(viewProvider, {
+  const loadView = useCallback(async (url: string, refresh = false): Promise<ContentViewResult | undefined> => requestContentView(viewProvider, {
     url,
+    ...(refresh ? { refresh } : {}),
     ...(resultRef.current?.type ? { type: resultRef.current.type } : {}),
     ...(resultRef.current?.name ? { name: resultRef.current.name } : {}),
   }), [viewProvider]);
@@ -253,7 +268,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
           const index = (currentVersionIndex + (goingBack ? -1 : 1) + versions.length) % versions.length;
           event.preventDefault();
           const url = versions[index]!.url;
-          navigate(versionRoute?.(url) ?? resultRoute(url, fromFavorites));
+          navigateChartVersion(versionRoute?.(url) ?? resultRoute(url, fromFavorites), sidebarTab === 'versions');
           return;
         }
         if (onMoveBetweenResults?.(goingBack ? -1 : 1)) event.preventDefault();
@@ -285,7 +300,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [canAdjustFontSize, canTranspose, controller, currentVersionIndex, editing, fontField, fromFavorites, loading, onBackToResults, onMoveBetweenResults, renderedView, transposeField, versionRoute, versions]);
+  }, [canAdjustFontSize, canTranspose, controller, currentVersionIndex, editing, fontField, fromFavorites, loading, onBackToResults, onMoveBetweenResults, renderedView, sidebarTab, transposeField, versionRoute, versions]);
 
   useEffect(() => {
     let active = true;
@@ -380,7 +395,11 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
 
     if (editing) {
       openedEditor.current = true;
-      void requestContentEditor(editorProvider, editorRequest(contentUrl))
+      setEditorError(null);
+      void requestContentEditor(editorProvider, {
+        ...editorRequest(contentUrl),
+        onSaved: () => { if (active) onEditChangeRef.current?.(false); },
+      })
         .then((view) => {
           if (!active) return;
           if (view) setEditorView(view);
@@ -391,10 +410,17 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
         });
     } else if (openedEditor.current) {
       openedEditor.current = false;
-      setEditorView(null);
+      addonOwnsView.current = false;
       setEditorError(null);
-      void loadView(contentUrl).then((updated) => {
-        if (active && updated) setRenderedView(updated);
+      void loadView(contentUrl, true).then((updated) => {
+        if (!active) return;
+        if (updated) {
+          addonOwnsView.current = true;
+          setRenderedView(updated);
+        } else {
+          setEditorError('Não foi possível atualizar a cifra. Reabra a edição ou recarregue a página.');
+        }
+        setEditorView(null);
       });
     }
 
@@ -462,9 +488,17 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   });
   const versionLinks = versions.length > 1 && (
     <nav className="host-article-versions" aria-label="Versões da música">
-      {versions.map(({ label, url, current }) => current
-        ? <span key={url} aria-current="page">{label}</span>
-        : <a key={url} href={href(versionRoute?.(url) ?? resultRoute(url, fromFavorites))}>{label}</a>)}
+      {versions.map(({ label, url, current }) => {
+        if (current) return <span key={url} aria-current="page">{label}</span>;
+
+        const route = versionRoute?.(url) ?? resultRoute(url, fromFavorites);
+        return <a key={url} href={href(route)} onClick={(event) => {
+          if (sidebarTab !== 'versions' || event.defaultPrevented || event.button !== 0
+            || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          navigateChartVersion(route, true);
+        }}>{label}</a>;
+      })}
     </nav>
   );
   const contentText = textValue(data?.content?.text);
@@ -606,32 +640,16 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
                     }}>{label}</button>
                 ))}
               </div>
-              <div role="tabpanel" id={`${sidebarContentId}-versions`} aria-labelledby={`${sidebarContentId}-versions-tab`}
-                hidden={sidebarTab !== 'versions'} tabIndex={0}>
-                {versionLinks ? <div className="host-reading-versions">
-                  <h2>Versões da música</h2>
-                  {versionLinks}
-                </div> : <p>Nenhuma versão alternativa disponível.</p>}
-                <ChartPopularity statistics={statistics} />
-              </div>
-              <div role="tabpanel" id={`${sidebarContentId}-artist`} aria-labelledby={`${sidebarContentId}-artist-tab`}
-                hidden={sidebarTab !== 'artist'} tabIndex={0}>
-                {!editing && artistRelations ? artistRelations : <p>Relações do artista indisponíveis.</p>}
-              </div>
-              <div role="tabpanel" id={`${sidebarContentId}-settings`} aria-labelledby={`${sidebarContentId}-settings-tab`}
-                hidden={sidebarTab !== 'settings'} tabIndex={0}>
-                {!editing && viewAddon?.ui && <AddonControlPanel addon={viewAddon} controller={controller} reading />}
+              <div role="tabpanel" id={`${sidebarContentId}-general`} aria-labelledby={`${sidebarContentId}-general-tab`}
+                hidden={sidebarTab !== 'general'} tabIndex={0}>
                 <div className="host-reading-actions">
-                  {!showReadingStatus && favoriteButton}
-                  {externalLinks.length > 0 && <ReadingMediaLinks key={`${contentUrl}:${sidebarExpanded}`}
-                    links={externalLinks} title={renderedTitle} />}
                   {editorAvailable && (
                     <button type="button" className="host-article-edit-button" onClick={() => onEditChange?.(!editing)}>
                       {editing ? '← Back to reading' : 'Edit'}
                     </button>
                   )}
                   <details className="host-rendered-more">
-                    <summary>More</summary>
+                    <summary>Mais</summary>
                     <div className="host-article-links">
                       <button
                         type="button"
@@ -695,7 +713,26 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
                       )}
                     </div>
                   </details>
+                  {!showReadingStatus && favoriteButton}
                 </div>
+                {externalLinks.length > 0 && <ReadingMediaLinks key={`${contentUrl}:${sidebarExpanded}`}
+                  links={externalLinks} title={renderedTitle} />}
+              </div>
+              <div role="tabpanel" id={`${sidebarContentId}-versions`} aria-labelledby={`${sidebarContentId}-versions-tab`}
+                hidden={sidebarTab !== 'versions'} tabIndex={0}>
+                {versionLinks ? <div className="host-reading-versions">
+                  <h2>Versões da música</h2>
+                  {versionLinks}
+                </div> : <p>Nenhuma versão alternativa disponível.</p>}
+                <ChartPopularity statistics={statistics} />
+              </div>
+              <div role="tabpanel" id={`${sidebarContentId}-artist`} aria-labelledby={`${sidebarContentId}-artist-tab`}
+                hidden={sidebarTab !== 'artist'} tabIndex={0}>
+                {!editing && artistRelations ? artistRelations : <p>Relações do artista indisponíveis.</p>}
+              </div>
+              <div role="tabpanel" id={`${sidebarContentId}-settings`} aria-labelledby={`${sidebarContentId}-settings-tab`}
+                hidden={sidebarTab !== 'settings'} tabIndex={0}>
+                {!editing && viewAddon?.ui && <AddonControlPanel addon={viewAddon} controller={controller} reading />}
               </div>
               {rankingDetails && <div role="tabpanel" id={`${sidebarContentId}-ranking`}
                 aria-labelledby={`${sidebarContentId}-ranking-tab`} hidden={sidebarTab !== 'ranking'} tabIndex={0}>
@@ -706,8 +743,9 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
           <section className="host-article-section">
             {editing
               ? editorView ? <RenderedHtmlView html={editorView.html} /> : !editorError && <p role="status">Opening editor…</p>
-              : <RenderedHtmlView html={renderedView.html} />}
-            {editing && editorError && <p role="alert">{editorError}</p>}
+              : editorView ? <p role="status">Atualizando cifra…</p>
+                : !editorError && <RenderedHtmlView html={renderedView.html} />}
+            {editorError && <p role="alert">{editorError}</p>}
           </section>
         </article>
       )}

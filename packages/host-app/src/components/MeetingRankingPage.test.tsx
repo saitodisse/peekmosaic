@@ -25,6 +25,8 @@ it('opens ranked charts and follows ranking order across API pages, independentl
     url: `https://example.org/chart/${song.songId}/content.txt`, description: '',
   }));
   const versionUrl = 'https://example.org/chart/z-alt/content.txt';
+  const resolvePreferredVersion = vi.fn(async (url: string) =>
+    url.endsWith('/z/content.txt') ? versionUrl : url);
   const fetchResource = vi.fn(async () => Response.json({
     title: 'Cifra', type: 'chart', content: { text: 'C D G', contentType: 'text/plain' },
     contentVersions: [
@@ -32,7 +34,7 @@ it('opens ranked charts and follows ranking order across API pages, independentl
       { label: 'Simplificada', url: versionUrl },
     ],
   }));
-  const viewProvider = { render: () => ({ html: '<pre>C D G</pre>', title: 'Cifra' }) };
+  const viewProvider = { render: vi.fn(() => ({ html: '<pre>C D G</pre>', title: 'Cifra' })) };
   const scrollIntoView = vi.fn();
   const previousScrollIntoView = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = scrollIntoView;
@@ -42,7 +44,7 @@ it('opens ranked charts and follows ranking order across API pages, independentl
   const show = async (route: string) => {
     window.history.replaceState(null, '', `/?q=outra+musica&categories=Jazz#${route}`);
     await act(async () => root.render(<MeetingRankingPage meeting={meeting} route={route}
-      findChart={findChart} viewer={{ fetchResource, viewProvider }} />));
+      findChart={findChart} resolvePreferredVersion={resolvePreferredVersion} viewer={{ fetchResource, viewProvider }} />));
   };
   try {
     await show('/meeting');
@@ -52,20 +54,25 @@ it('opens ranked charts and follows ranking order across API pages, independentl
 
     await show(meetingSongRoute('z'));
     expect(container.querySelector('pre')?.textContent).toBe('C D G');
+    expect(viewProvider.render).toHaveBeenLastCalledWith(expect.objectContaining({ url: versionUrl }));
     const sidebar = container.querySelector('.host-reading-sidebar')!;
     const tabs = [...sidebar.querySelectorAll<HTMLButtonElement>('[role=tab]')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Versões', 'Relações do artista', 'Configurações', 'Ranking']);
-    expect(tabs[3].getAttribute('aria-selected')).toBe('true');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Geral', 'Versões', 'Relações do artista', 'Configurações', 'Ranking']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    await act(async () => tabs[4].click());
     const summary = sidebar.querySelector('section[aria-label="Resumo da música no ranking"]');
     expect(summary?.querySelector('.host-meeting-score')?.textContent).toBe('6 pontos');
     expect(summary?.querySelector('a[aria-label="Próxima: Água"]')?.getAttribute('href')).toBe('#/meeting/a');
     expect(summary?.closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(false);
-    await act(async () => tabs[0].click());
+    await act(async () => tabs[1].click());
     expect(summary?.closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(true);
     expect(container.textContent).toContain('Conectar como administrador e sincronizar cifras');
     expect(container.querySelector('.host-article-versions a')?.getAttribute('href')).toBe(`#${meetingSongRoute('z', versionUrl)}`);
     expect(container.querySelector('.host-article-back')?.getAttribute('href')).toBe('#/meeting');
-    await show(meetingSongRoute('z', versionUrl));
+    const principalUrl = 'https://example.org/chart/z/content.txt';
+    await show(meetingSongRoute('z', principalUrl));
+    expect(viewProvider.render).toHaveBeenLastCalledWith(expect.objectContaining({ url: principalUrl }));
+    expect(resolvePreferredVersion).toHaveBeenCalledTimes(1);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(window.location.hash).toBe('#/meeting/a');
     expect(window.location.search).toBe('?q=outra+musica&categories=Jazz');

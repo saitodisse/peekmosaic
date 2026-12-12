@@ -1,11 +1,15 @@
 import type { ContentViewRequest, ContentViewResult } from './content-view';
 
+interface ContentEditorRequest extends ContentViewRequest {
+  onSaved?: () => void;
+}
+
 /** Optional, domain-neutral convention for editing a result by its content URL. */
 export const CONTENT_EDITOR_SERVICE = 'host.content-editor';
 
 export interface ContentEditorProvider {
   supports(request: ContentViewRequest): boolean | Promise<boolean>;
-  render(request: ContentViewRequest): Promise<{ html?: string; title?: string } | undefined>
+  render(request: ContentEditorRequest): Promise<{ html?: string; title?: string } | undefined>
     | { html?: string; title?: string } | undefined;
 }
 
@@ -23,7 +27,7 @@ export async function supportsContentEditor(
 
 export async function requestContentEditor(
   provider: ContentEditorProvider | undefined,
-  request: ContentViewRequest,
+  request: ContentEditorRequest,
 ): Promise<ContentViewResult | undefined> {
   if (!provider || typeof provider.render !== 'function' || !request.url) return undefined;
   const result = await provider.render(request);

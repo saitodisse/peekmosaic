@@ -1,3 +1,4 @@
+import type { ChartDraftLookup } from '../preferred-chart-version';
 import { collectMeetingLyrics } from '../meeting-lyrics';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react';
 import { fetchFullRanking, isRankingContribution, localRepertorioOrigin, type FeaturedMeeting, type RankingItem, type RankingContribution } from '../repertorio-integration';
@@ -6,6 +7,7 @@ import { httpUrl, type SearchResultRow } from '../search';
 import { SearchResultPage } from './SearchResultPage';
 
 type FindChart = (song: Pick<RankingItem, 'songId' | 'title' | 'artist' | 'artistName'>, signal: AbortSignal) => Promise<SearchResultRow | null>;
+type ResolvePreferredVersion = (url: string, signal: AbortSignal) => Promise<string>;
 type ViewerProps = Pick<ComponentProps<typeof SearchResultPage>,
   'fetchResource' | 'fetchLocalResource' | 'viewProvider' | 'viewAddon' | 'editorProvider' |
   'editRequested' | 'onEditChange' | 'onArtistSearch'>;
@@ -49,10 +51,12 @@ function UnknownButton({ marked, toggle }: { marked: boolean; toggle: () => void
   );
 }
 
-export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
+export function MeetingRankingPage({ meeting, route, findChart, resolvePreferredVersion, drafts, viewer }: {
   meeting: FeaturedMeeting;
   route: string;
   findChart: FindChart;
+  resolvePreferredVersion?: ResolvePreferredVersion;
+  drafts?: ChartDraftLookup;
   viewer: ViewerProps;
 }) {
   const [items, setItems] = useState<RankingItem[]>();
@@ -74,10 +78,10 @@ export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
   const queuedTranspose = useRef(new Map<string, number>());
   const transposeWrites = useRef(Promise.resolve());
   const playbackWrites = useRef(Promise.resolve());
-  const lyricsSources = useRef({ findChart, fetchLocalResource: viewer.fetchLocalResource, viewProvider: viewer.viewProvider });
+  const lyricsSources = useRef({ findChart, drafts, fetchLocalResource: viewer.fetchLocalResource, viewProvider: viewer.viewProvider });
   useEffect(() => {
-    lyricsSources.current = { findChart, fetchLocalResource: viewer.fetchLocalResource, viewProvider: viewer.viewProvider };
-  }, [findChart, viewer.fetchLocalResource, viewer.viewProvider]);
+    lyricsSources.current = { findChart, drafts, fetchLocalResource: viewer.fetchLocalResource, viewProvider: viewer.viewProvider };
+  }, [findChart, drafts, viewer.fetchLocalResource, viewer.viewProvider]);
   const repertorioOrigin = new URL(meeting.rankingApiUrl).origin;
   const localConductor = localRepertorioOrigin() === repertorioOrigin && window.location.port === '5280';
 
@@ -160,11 +164,11 @@ export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
       }
       pending.total = songs.length;
       setLyricsStatus(`Lendo cifras locais: 0 de ${songs.length}.`);
-      const { findChart, fetchLocalResource, viewProvider } = lyricsSources.current;
+      const { findChart, drafts, fetchLocalResource, viewProvider } = lyricsSources.current;
       const signal = pending.controller.signal;
       void collectMeetingLyrics(songs, findChart, fetchLocalResource, signal,
         (done) => setLyricsStatus(`Lendo cifras locais: ${done} de ${songs.length}.`),
-        localConductor ? async (url) => (await viewProvider?.readingDetails?.({ url }))?.transposeNumber : undefined)
+        localConductor ? async (url) => (await viewProvider?.readingDetails?.({ url }))?.transposeNumber : undefined, drafts)
         .then((items) => {
           if (signal.aborted) return;
           setLyricsStatus(`Enviando ${items.length} cifras ao Repertório…`);
@@ -366,7 +370,7 @@ export function MeetingRankingPage({ meeting, route, findChart, viewer }: {
     </section>
   );
   return <RankedChart key={song.songId} song={song} versionUrl={selection.versionUrl}
-    findChart={findChart} viewer={viewer} onMove={move} rankingDetails={rankingDetails} sendTranspose={sendTranspose} />;
+    findChart={findChart} resolvePreferredVersion={resolvePreferredVersion} viewer={viewer} onMove={move} rankingDetails={rankingDetails} sendTranspose={sendTranspose} />;
 }
 
 function MeetingArtistPortrait({ song, findChart }: { song: RankingItem; findChart: FindChart }) {
@@ -396,16 +400,17 @@ function MeetingArtistPortrait({ song, findChart }: { song: RankingItem; findCha
   );
 }
 
-function RankedChart({ song, versionUrl, findChart, viewer, onMove, rankingDetails, sendTranspose }: {
+function RankedChart({ song, versionUrl, findChart, resolvePreferredVersion, viewer, onMove, rankingDetails, sendTranspose }: {
   song: RankingItem;
   versionUrl?: string;
   findChart: FindChart;
+  resolvePreferredVersion?: ResolvePreferredVersion;
   viewer: ViewerProps;
   rankingDetails: ReactNode;
   sendTranspose: (songId: string, transpose: number) => void;
   onMove: (direction: -1 | 1) => boolean;
 }) {
-  const [chart, setChart] = useState<SearchResultRow | null>();
+  const [chart, setChart] = useState<{ row: SearchResultRow; preferredUrl: string } | null>();
   const [error, setError] = useState(false);
   const onReadingTranspose = useCallback((transpose: number) => {
     sendTranspose(song.songId, transpose);
@@ -413,12 +418,19 @@ function RankedChart({ song, versionUrl, findChart, viewer, onMove, rankingDetai
 
   useEffect(() => {
     const controller = new AbortController();
-    void findChart(song, controller.signal).then(
-      (result) => { if (!controller.signal.aborted) { setError(false); setChart(result); } },
+    void findChart(song, controller.signal).then(async (row) => {
+      const preferredUrl = row && !versionUrl && resolvePreferredVersion
+        ? await resolvePreferredVersion(row.url, controller.signal).catch(() => row.url)
+        : row?.url;
+      if (!controller.signal.aborted) {
+        setError(false);
+        setChart(row && preferredUrl ? { row, preferredUrl } : null);
+      }
+    },
       () => { if (!controller.signal.aborted) setError(true); },
     );
     return () => controller.abort();
-  }, [findChart, song]);
+  }, [findChart, resolvePreferredVersion, song, versionUrl]);
 
   useEffect(() => {
     if (chart && !error) return;
@@ -442,9 +454,9 @@ function RankedChart({ song, versionUrl, findChart, viewer, onMove, rankingDetai
     </section>
   );
 
-  const contentUrl = versionUrl ?? chart.url;
-  return <SearchResultPage {...viewer} key={contentUrl} contentUrl={contentUrl} result={chart} ready
+  const contentUrl = versionUrl ?? chart.preferredUrl;
+  return <SearchResultPage {...viewer} key={contentUrl} contentUrl={contentUrl} result={chart.row} ready
     backRoute={ROUTES.meeting} backLabel="← Voltar ao ranking" onBackToResults={() => navigate(ROUTES.meeting)}
     versionRoute={(url) => meetingSongRoute(song.songId, url)}
-    rankingDetails={rankingDetails} onReadingTranspose={versionUrl ? undefined : onReadingTranspose} onMoveBetweenResults={onMove} />;
+    rankingDetails={rankingDetails} onReadingTranspose={versionUrl || contentUrl !== chart.row.url ? undefined : onReadingTranspose} onMoveBetweenResults={onMove} />;
 }

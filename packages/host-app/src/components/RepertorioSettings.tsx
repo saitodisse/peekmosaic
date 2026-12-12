@@ -62,14 +62,10 @@ export function RepertorioSettings({
             : origin ? 'Consultando a instância…' : 'Nenhuma instância conectada.'}
       </p>
       {featuredMeeting && <div className="host-repertorio-preview">
-        <div><strong>{featuredMeeting.name}</strong><span>Dez próximas músicas do ranking</span></div>
-        {featuredMeeting.items.length > 0
-          ? <ol>{featuredMeeting.items.map((song) => <li key={song.songId}>
-            <span>{String(song.position).padStart(2, '0')}</span>
-            <div><strong>{song.title}</strong><small>{song.artist?.name ?? 'Artista não informado'}</small></div>
-            <b>{song.points} pts</b>
-          </li>)}</ol>
-          : <p>As músicas votadas aparecerão aqui.</p>}
+        <div>
+          <strong>{featuredMeeting.name}</strong>
+          <span>{featuredMeeting.items.length > 0 ? 'Ranking disponível' : 'Nenhuma música votada ainda'}</span>
+        </div>
         <a href={featuredMeeting.rankingUrl} target="_blank" rel="noreferrer">Abrir ranking completo ↗</a>
       </div>}
       <small>A leitura é pública e não usa token ou segredo neste navegador.</small>

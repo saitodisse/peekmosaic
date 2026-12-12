@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { getInteractionContractFingerprint, getStateDestination, parseSemVer } from '@addons-poc/protocol';
+import type { ReactNode } from 'react';
 import type { AddonInstance, AddonManifest } from '@addons-poc/protocol';
 import { AddonCard } from './AddonCard';
 import { AddonReleaseDate } from './AddonReleaseDate';
@@ -7,6 +8,7 @@ import { AddonContractView } from './AddonContractView';
 import { FactoryResetControl } from './FactoryResetControl';
 import { LOCAL_MANIFEST_SUGGESTIONS, groupManifestSuggestions, isNewerAddonVersion, loadLocalManifestSuggestions, olderManifestUrls, peekMosaicManifestUrl, prioritizePublishedAddonSuggestions } from '../local-manifest-suggestions';
 import type { LocalManifestSuggestion } from '../local-manifest-suggestions';
+import { orderAddonKeysByDependencies } from '../runtime/dependency-graph';
 import { DEFAULT_SEARCH_LIMIT } from '../search';
 import type { SearchLanguages, SearchLimitValue } from '../search';
 
@@ -14,6 +16,7 @@ export const ADDON_INSTALL_SECTION_ID = 'addon-install-section';
 
 interface AddonManagerProps {
   addons: AddonInstance[];
+  children?: ReactNode;
   onResourcesChanged?: () => void;
   disabledAddonUrls: string[];
   pendingContractUrls: string[];
@@ -36,15 +39,16 @@ interface PendingInstallation {
   manifest: AddonManifest;
 }
 
-export function AddonManager({ addons, onResourcesChanged, disabledAddonUrls, pendingContractUrls, searchLimits, searchLanguages, onSearchLimitChange, onSearchLanguageChange, onInspectManifest, onInstallFromUrl, onUpgrade, onToggle, onRemove, onAcceptContract, onFactoryReset, loading }: AddonManagerProps) {
+export function AddonManager({ addons, children, onResourcesChanged, disabledAddonUrls, pendingContractUrls, searchLimits, searchLanguages, onSearchLimitChange, onSearchLanguageChange, onInspectManifest, onInstallFromUrl, onUpgrade, onToggle, onRemove, onAcceptContract, onFactoryReset, loading }: AddonManagerProps) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pendingInstallation, setPendingInstallation] = useState<PendingInstallation | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [suggestions, setSuggestions] = useState(LOCAL_MANIFEST_SUGGESTIONS);
   const [upgrade, setUpgrade] = useState<{ url: string; state: 'running' | 'success' | 'error'; message?: string }>();
+  const [batch, setBatch] = useState<{ running: boolean; updated: number; errors: string[] }>();
   const pendingReviewRef = useRef<HTMLDivElement>(null);
-  const busy = loading || inspecting || upgrade?.state === 'running';
+  const busy = loading || inspecting || batch?.running || upgrade?.state === 'running';
   const installedManifestUrls = new Set(addons.map((addon) => peekMosaicManifestUrl(addon.manifestUrl)));
   const availableSuggestions = prioritizePublishedAddonSuggestions([...suggestions.map((suggestion) => {
     const manifestUrl = peekMosaicManifestUrl(suggestion.manifestUrl);
@@ -57,6 +61,29 @@ export function AddonManager({ addons, onResourcesChanged, disabledAddonUrls, pe
     .map((addon) => ({ manifestUrl: peekMosaicManifestUrl(addon.manifestUrl), id: addon.manifest.id, title: addon.manifest.name, description: addon.manifest.description, version: addon.manifest.version }))]);
   const olderUrls = olderManifestUrls(availableSuggestions);
   const suggestionGroups = groupManifestSuggestions(availableSuggestions);
+  const upgradeSources = new Map<string, AddonInstance>();
+  const batchTargets = new Map<string, LocalManifestSuggestion>();
+  for (const group of suggestionGroups) {
+    for (const suggestion of group) {
+      const previous = findUpgradeSource(suggestion);
+      if (!previous) continue;
+      upgradeSources.set(suggestion.manifestUrl, previous);
+      if (!batchTargets.has(previous.manifestUrl)) batchTargets.set(previous.manifestUrl, suggestion);
+    }
+  }
+
+  function findUpgradeSource(suggestion: LocalManifestSuggestion) {
+    const version = suggestion.version;
+    const installedOlder = !olderUrls.has(suggestion.manifestUrl) && !installedManifestUrls.has(suggestion.manifestUrl) && version && suggestion.contractFingerprint
+      ? addons.filter((addon) => addon.manifest.id === suggestion.id && isNewerAddonVersion(version, addon.manifest.version))
+      : [];
+    const enabledOlder = installedOlder.filter((addon) => !disabledAddonUrls.includes(addon.manifestUrl));
+    return (enabledOlder.length ? enabledOlder : installedOlder).reduce<AddonInstance | undefined>(
+      (latest, candidate) => !latest || isNewerAddonVersion(candidate.manifest.version, latest.manifest.version) ? candidate : latest,
+      undefined,
+    );
+  }
+
   const pendingIsLocalSuggestion = pendingInstallation ? availableSuggestions.some((suggestion) => suggestion.manifestUrl === pendingInstallation.manifestUrl) : false;
   const activeProviderIds = new Set(addons
     .filter((addon) => addon.status === 'ready' && !disabledAddonUrls.includes(addon.manifestUrl))
@@ -147,6 +174,26 @@ export function AddonManager({ addons, onResourcesChanged, disabledAddonUrls, pe
     }
   }
 
+  async function upgradeAll() {
+    setBatch({ running: true, updated: 0, errors: [] });
+    const inputs = addons.filter((addon) => addon.status !== 'error')
+      .map((addon) => ({ key: addon.manifestUrl, manifest: addon.manifest }));
+    const orderedUrls = orderAddonKeysByDependencies([...batchTargets.keys()], inputs);
+    const errors: string[] = [];
+    let updated = 0;
+    for (const oldUrl of orderedUrls) {
+      const target = batchTargets.get(oldUrl)!;
+      try {
+        const error = await onUpgrade(oldUrl, target);
+        if (error) errors.push(`${target.title} — ${error}`);
+        else updated += 1;
+      } catch (reason) {
+        errors.push(`${target.title} — ${reason instanceof Error ? reason.message : 'Não foi possível atualizar.'}`);
+      }
+    }
+    setBatch({ running: false, updated, errors });
+  }
+
   const renderSuggestion = (suggestion: LocalManifestSuggestion) => {
   const isOpen = pendingInstallation?.manifestUrl === suggestion.manifestUrl;
   const isInstalled = installedManifestUrls.has(suggestion.manifestUrl);
@@ -154,14 +201,7 @@ export function AddonManager({ addons, onResourcesChanged, disabledAddonUrls, pe
   const isDisabled = disabledAddonUrls.includes(installedUrl);
   const isLatest = Boolean(suggestion.id && suggestion.version && parseSemVer(suggestion.version) && !olderUrls.has(suggestion.manifestUrl));
   const version = suggestion.version;
-  const installedOlder = isLatest && !isInstalled && version && suggestion.contractFingerprint
-    ? addons.filter((addon) => addon.manifest.id === suggestion.id && isNewerAddonVersion(version, addon.manifest.version))
-    : [];
-  const enabledOlder = installedOlder.filter((addon) => !disabledAddonUrls.includes(addon.manifestUrl));
-  const upgradeFrom = (enabledOlder.length ? enabledOlder : installedOlder).reduce<AddonInstance | undefined>(
-    (latest, candidate) => !latest || isNewerAddonVersion(candidate.manifest.version, latest.manifest.version) ? candidate : latest,
-    undefined,
-  );
+  const upgradeFrom = upgradeSources.get(suggestion.manifestUrl);
   const upgradeState = upgrade?.url === suggestion.manifestUrl ? upgrade : undefined;
   const actionLabel = upgradeState?.state === 'running' ? 'Atualizando…'
     : isOpen ? 'Close' : isInstalled ? 'Installed' : upgradeFrom ? `Atualizar para v${version}` : 'Install';
@@ -228,6 +268,24 @@ export function AddonManager({ addons, onResourcesChanged, disabledAddonUrls, pe
   };
 
   return (
+    <>
+      {(batchTargets.size > 0 || batch) && (
+        <div className="host-addon-batch-update">
+          {(batchTargets.size > 0 || batch?.running) && <>
+            <button type="button" disabled={busy} onClick={() => void upgradeAll()}>
+              {batch?.running ? 'Atualizando plugins…' : 'Atualizar todos os plugins'}
+            </button>
+            <p>Ao atualizar, você aceita os contratos das novas versões.</p>
+          </>}
+          {batch && !batch.running && <>
+            {batch.updated > 0 && <p role="status">Plugins atualizados: {batch.updated}.</p>}
+            {batch.errors.length > 0 && <ul role="alert">
+              {batch.errors.map((message, index) => <li key={index}>{message}</li>)}
+            </ul>}
+          </>}
+        </div>
+      )}
+      {children}
     <div className="host-addon-manager">
       <section id={ADDON_INSTALL_SECTION_ID} style={{ marginBottom: 32 }}>
         <h2 style={{ fontSize: 'max(14px, 1.3125rem)', fontWeight: 600, marginBottom: 8, color: 'var(--pm-muted)' }}>
@@ -347,5 +405,6 @@ export function AddonManager({ addons, onResourcesChanged, disabledAddonUrls, pe
       <FactoryResetControl disabled={busy} onReset={onFactoryReset} />
 
     </div>
+    </>
   );
 }

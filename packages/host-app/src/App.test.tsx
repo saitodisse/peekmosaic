@@ -227,6 +227,59 @@ describe('App add-on bootstrap', () => {
     expect(window.location.search).toBe('?q=Tom+Jobim');
   });
 
+  it('updates available plugins from the settings header and retries only failed updates', async () => {
+    const latestViewerUrl = LOCAL_MANIFEST_SUGGESTIONS.find(({ manifestUrl }) =>
+      manifestUrl.endsWith('/chord-viewer/manifest.json') || manifestUrl.includes(':5305/'))!.manifestUrl;
+    const latestEditorUrl = LOCAL_MANIFEST_SUGGESTIONS.find(({ manifestUrl }) =>
+      manifestUrl.endsWith('/chord-editor/manifest.json') || manifestUrl.includes(':5309/'))!.manifestUrl;
+    const viewerServices = [service('addons.chords.viewer', 'provides', ['render'])];
+    const editorServices = [service('addons.chords.drafts', 'provides', ['get'])];
+    const oldViewer = manifest('chord-viewer', viewerUrl, viewerServices);
+    const oldEditor = manifest('chord-editor', editorUrl, editorServices);
+    const latestViewer = { ...manifest('chord-viewer', latestViewerUrl, viewerServices), version: '1.2.0' };
+    const latestEditor = { ...manifest('chord-editor', latestEditorUrl, editorServices), version: '2.0.0' };
+    const manifests = new Map([
+      [viewerUrl, oldViewer], [editorUrl, oldEditor],
+      [latestViewerUrl, latestViewer], [latestEditorUrl, latestEditor],
+    ]);
+    let failEditor = true;
+    const importAddonModule = vi.fn(async (url: string) => {
+      const addon = [...manifests.values()].find((candidate) => url.startsWith(candidate.entrypoint!))!;
+      return moduleFor(addon, () => {
+        if (addon === latestEditor && failEditor) throw new Error('Falha no editor.');
+      });
+    });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const addon = manifests.get(String(input));
+      return addon ? Response.json(addon) : new Response(null, { status: 404 });
+    }));
+    window.localStorage.setItem(INSTALLATIONS_STORAGE_KEY, JSON.stringify({
+      manifestUrls: [viewerUrl, editorUrl],
+      disabledManifestUrls: [],
+      acceptedContractFingerprints: {
+        [viewerUrl]: getInteractionContractFingerprint(oldViewer.contract),
+        [editorUrl]: getInteractionContractFingerprint(oldEditor.contract),
+      },
+    }));
+    window.history.replaceState(null, '', '/#/settings');
+    await act(async () => root.render(<NuqsAdapter><App importAddonModule={importAddonModule} /></NuqsAdapter>));
+
+    const panel = container.querySelector('.host-settings-page > h1 + .host-addon-batch-update')!;
+    const installedUrls = () => JSON.parse(window.localStorage.getItem(INSTALLATIONS_STORAGE_KEY)!).manifestUrls;
+    expect(panel.querySelector('button')?.textContent).toBe('Atualizar todos os plugins');
+    await act(async () => panel.querySelector('button')!.click());
+    expect(installedUrls()).toEqual([latestViewerUrl, editorUrl]);
+    expect(panel.querySelector('[role="alert"]')?.textContent).toContain('chord-editor — Falha no editor.');
+
+    failEditor = false;
+    importAddonModule.mockClear();
+    await act(async () => panel.querySelector('button')!.click());
+    expect(installedUrls()).toEqual([latestViewerUrl, latestEditorUrl]);
+    expect(importAddonModule).toHaveBeenCalledTimes(1);
+    expect(panel.querySelector('button')).toBeNull();
+    expect(panel.querySelector('[role="status"]')?.textContent).toContain('1');
+  });
+
   it('remembers the selected page size for searches without an explicit URL size', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
     window.history.replaceState(null, '', '/?q=Jo%C3%A3o+Gilberto&page=2&size=5#/');
@@ -461,6 +514,34 @@ describe('App add-on bootstrap', () => {
     expect(new URLSearchParams(window.location.search).get('categories')).toBeNull();
     expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
 
+    const artistSearch = container.querySelector<HTMLFormElement>('.host-artist-hero form')!;
+    const songInput = artistSearch.querySelector('input')!;
+    const typeSong = (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(songInput, value);
+      songInput.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Próxima página"]')!.click();
+    });
+    expect(titles()).toEqual(['Zulu']);
+    await act(async () => typeSong('agua'));
+    await act(async () => {
+      artistSearch.querySelector('button')!.click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(titles()).toEqual(['Água']);
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('agua');
+    expect(new URLSearchParams(window.location.search).get('artist')).toBe('Skank');
+    expect(new URLSearchParams(window.location.search).get('page')).toBeNull();
+
+    await act(async () => {
+      typeSong('');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(new URLSearchParams(window.location.search).get('q')).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('artist')).toBe('Skank');
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+
     const brandLink = container.querySelector<HTMLAnchorElement>('a[aria-label="PeekMosaic, início"]')!;
     expect(container.querySelector('.host-site-header audio')).toBeNull();
     expect(brandLink.querySelector('picture:not([hidden]) img')?.getAttribute('src')).toBe('/logos/peek-olhos-light.svg');
@@ -470,6 +551,41 @@ describe('App add-on bootstrap', () => {
     expect(window.location.href).toBe(new URL('/', window.location.origin).href);
     expect(container.querySelector<HTMLInputElement>('#global-addon-search')?.value).toBe('');
     expect(titles()).not.toContain('Zulu');
+  });
+
+  it('opens the favorite version from search and returns focus to the original catalogue row', async () => {
+    const primaryUrl = 'https://fixtures.test/chart/principal/content.txt';
+    const favoriteUrl = 'https://fixtures.test/chart/acoustic/content.txt';
+    const row: search.SearchResultRow = {
+      key: 'track', id: 'track', name: 'Faixa', type: 'chart', url: primaryUrl,
+      sourceAddonId: 'catalogue', sourceAddonName: 'Catálogo', sourceManifestUrl: viewerUrl, description: '',
+      displayFields: [{ id: 'versions', label: 'Versões', value: '2' }],
+    };
+    vi.spyOn(favorites, 'listFavorites').mockResolvedValue([{ url: favoriteUrl, title: 'Faixa', createdAt: 1 }]);
+    vi.spyOn(search, 'searchPage').mockResolvedValue({
+      page: 1, collection: { results: [row], errors: [], providerCount: 1, pagination: {} },
+    });
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url) === search.contentJsonUrlFromContentUrl(primaryUrl)) {
+        return Response.json({ contentVersions: [{ url: favoriteUrl }] });
+      }
+      return new Response(null, { status: 404 });
+    }));
+    window.history.replaceState(null, '', '/?q=Faixa#/');
+    await act(async () => root.render(<NuqsAdapter><App /></NuqsAdapter>));
+    const link = container.querySelector<HTMLAnchorElement>('.host-catalog-song')!;
+    await act(async () => {
+      link.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    await vi.waitFor(() => expect(window.location.hash).toBe(`#${resultRoute(favoriteUrl)}`));
+    expect(window.location.search).toBe('?q=Faixa');
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(window.location.hash).toBe('#/');
+    expect(document.activeElement?.getAttribute('data-result-index')).toBe('0');
   });
 
   it('lists saved charts on a dedicated page and opens them with a link back to favorites', async () => {

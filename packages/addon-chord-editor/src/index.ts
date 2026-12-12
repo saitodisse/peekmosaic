@@ -11,6 +11,7 @@ export interface EditorRequest {
   url: string;
   type?: string;
   name?: string;
+  onSaved?: () => void;
 }
 
 export class ChartContentEditor {
@@ -48,6 +49,7 @@ export class ChartContentEditor {
         monacoBase: new URL('./monaco/vs', import.meta.url).href,
         initialText: draft.found && typeof draft.text === 'string' ? draft.text : chart.originalText,
         staleDraft,
+        onSaved: request.onSaved,
       }),
     };
   }

@@ -92,10 +92,11 @@ interface LocalResourceClient {
 }
 
 function resourceClient(host: HostAPI): CatalogClient {
-  return new CatalogClient(async (url) => {
+  return new CatalogClient(async (url, init) => {
     const provider = host.services.use<LocalResourceClient>({ id: 'host.resource-client', version: '^1.0.0', methods: [{ id: 'request' }] });
     const response = await provider?.request({ url });
-    return response ? new Response(response.body, { status: response.status, headers: { 'Content-Type': response.contentType } }) : fetch(url);
+    if (response) return new Response(response.body, { status: response.status, headers: { 'Content-Type': response.contentType } });
+    return init ? fetch(url, init) : fetch(url);
   });
 }
 

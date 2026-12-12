@@ -4,6 +4,25 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.36.0] - 2026-12-12
+
+### Added
+
+- Search by song title directly from an artist's page while keeping the artist selected.
+- Update all installed plugins with available upgrades in one action from Settings. Retry failed upgrades individually or as a batch.
+
+### Changed
+
+- Open charts from the catalogue, search, and the meeting ranking using the latest favorite, then the latest valid local edit. Administrative synchronization with Repertório uses the same choice and includes the valid draft text.
+- Open the reading sidebar on **Geral**, with **Edit**, a compact **Mais** menu, and the available YouTube and YouTube Music links. Stay on **Versões** when switching versions there.
+- Show a short ranking summary in Settings and link to the full ranking.
+- Return to reading after saving a local draft and reload the chart so the latest text appears. Add space around the editor controls.
+- Publish Viewer 1.4.7 and Editor 1.1.8 in fixed add-on release 1.29.0.
+
+### Fixed
+
+- Preserve standalone `/` beat marks on chord lines in both renderer layouts.
+
 ## [1.35.0] - 2026-12-08
 
 - Start a chromatic tuner from the header with one click. Use the microphone to see the detected note, frequency, and tuning deviation.

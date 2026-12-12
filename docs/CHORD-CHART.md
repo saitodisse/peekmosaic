@@ -320,12 +320,16 @@ Monaco assets come from the editor's own server, not the host. If Monaco is
 unavailable, the text area still allows an edit.
 
 The **Save local draft** action writes through `state-store`. The saved record
-contains the full source URL, edited text, and checksum of the published text.
-The viewer can read it through `addons.chords.drafts.get`. It overlays the draft
+contains the full source URL, edited text, last save time, and checksum of the
+published text.
+When opened from a chart page, a successful save returns to reading. The viewer
+refreshes the source and reads the latest saved draft before displaying the
+chart again. A failed save keeps the editor open and shows the error. The
+viewer reads the draft through `addons.chords.drafts.get` and applies it
 only while that checksum matches; when the source changes, the editor warns
 about the old base and the viewer keeps the published chart. **Discard draft**
-removes the local record. None of these actions changes the HTTP catalogue or
-publishes the revision to another person.
+removes the local record. The separate administrative synchronization action
+can share a valid draft with Repertório. The HTTP catalogue stays intact.
 
 The host only knows the optional `host.content-editor` convention: it asks
 `supports({ url, type, name })`, displays **Edit** if accepted, and mounts
@@ -573,10 +577,16 @@ auxiliary `musicas.txt` list) are skipped with a warning in the import report.
 
 ### Song versions
 
-A música aparece uma vez na busca e no catálogo. A cifra principal abre como
-página da música. O cabeçalho mostra as versões importadas e permite abrir
-qualquer uma delas com um clique. A versão aberta fica marcada e as
-alternativas também oferecem um link de volta à principal.
+A música aparece uma vez na busca e no catálogo. Ao abrir uma música pela
+listagem, pela busca ou pelo ranking, o PeekMosaic escolhe a versão favoritada
+mais recentemente. Se nenhuma versão for favorita, escolhe a de edição local
+mais recente que ainda corresponde ao texto publicado. Sem essas preferências,
+abre a versão indicada pelo catálogo. A aba Versões permite abrir qualquer
+versão importada e marca a que está aberta.
+
+A sincronização administrativa com o Repertório usa a mesma preferência. O
+arquivo enviado inclui o rascunho válido da versão escolhida, se houver. Sem
+uma preferência local, a sincronização usa a cifra principal.
 
 O catálogo grava a relação no IndexedDB do navegador. Em importações do
 scraper, a URL-base do Cifra Club identifica a música, mesmo se as versões
@@ -828,6 +838,9 @@ quando a pessoa escolhe salvá-lo.
 Na tela da cifra, `Ctrl+←` abre a versão anterior e `Ctrl+→` abre a próxima
 versão da mesma música. O atalho percorre as versões na ordem mostrada no
 cabeçalho e dá a volta nas duas extremidades.
+
+Com os acordes visíveis, o renderizador mantém as barras `/` isoladas na
+linha de acordes nos layouts original e estendido. Elas marcam o tempo.
 
 A cifra é ajustada como texto antes de entrar no renderizador. Esse mesmo
 texto é usado na cópia no tom atual. A preparação reserva pelo menos dois

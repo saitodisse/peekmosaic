@@ -64,6 +64,10 @@ O cabeçalho reúne a marca, a busca por música ou artista e os destinos **Iní
 
 ### Catálogo e busca
 
+O cabeçalho da página de um artista tem um campo de busca por título. A busca
+ignora acentos e mantém o artista selecionado. Limpar o campo volta à lista do
+artista.
+
 A lista abre no Início e também mostra os resultados da busca. O cabeçalho do catálogo dá acesso a ordenação, tamanho da página, Cards ou Tabela, ajuda de atalhos e paginação. As escolhas disponíveis dependem dos dados e recursos publicados pelo complemento.
 
 | Apresentação | Composição | Foco |
@@ -97,6 +101,7 @@ A barra de leitura alinha a identidade à esquerda e os controles de leitura no 
 
 - A partir de **100 rem de largura** (1600 px com raiz de 16 px), a leitura renderizada fora do modo de edição pode usar uma lateral direita de `clamp(21rem, 22vw, 28rem)`. O restante fica com a cifra.
 - Em telas de até 480 px, a foto fica à esquerda do nome do artista. O título ocupa toda a largura do cartão em uma linha separada. Fonte, transposição e tom ficam na faixa abaixo, com o botão de favorito à direita.
+- **Geral** abre por padrão com **Edit**, **Mais** e os atalhos de mídia disponíveis. A troca de cifra pela aba **Versões** mantém essa aba ativa.
 - Em telas mais estreitas e na edição, **Detalhes e controles da cifra** começa recolhido. A cifra fica acessível logo abaixo. Abrir o painel revela versões, controles do renderizador, mídia, relações e metadados conforme a disponibilidade.
 - **Relações do artista** começa expandida dentro do painel. As sugestões aparecem no início, com nome e miniatura ou iniciais. A tabela de avaliações usa fonte menor que a cifra, respeitando o piso de 14 px.
 - Os links de mídia usam botões grandes, ícones e rótulos. Quando há um vídeo válido da versão exibida, **Assistir aqui** carrega o player do YouTube sob demanda. O player tem título acessível e opção de fechar. A ação para abrir o YouTube permanece disponível.
@@ -104,6 +109,10 @@ A barra de leitura alinha a identidade à esquerda e os controles de leitura no 
 - Mantenha acordes e letras alinhados ao redimensionar. O host amplia a área do renderizador como um conjunto. As setas horizontais navegam no contexto da lista, Ctrl com setas horizontais troca a versão, mais e menos ajustam o tamanho, colchetes transpõem um semitom e Esc volta à lista.
 
 ### Favoritas, Configurações e complementos
+
+Quando há versões novas para complementos instalados, **Atualizar todos os
+plugins** aparece abaixo do título de Configurações. A seção do Repertório
+mostra um resumo do encontro e um link para o ranking completo.
 
 **Favoritas** usa uma lista dedicada com as músicas salvas neste dispositivo. Ao abrir uma cifra por essa tela, a rota guarda a origem para oferecer o retorno às favoritas. A grade e os Cards usam o componente compartilhado [`CatalogCards`](../packages/host-app/src/components/CatalogCards.tsx) do catálogo, com duas colunas em telas largas e uma em telas estreitas. Cada card mostra música, artista, versão salva e os ajustes conhecidos de tom e tamanho da fonte. A imagem vem dos dados da cifra salva e pode aparecer mesmo ao abrir Favoritas diretamente. Use a capa quando disponível, com o retrato como alternativa. O estado vazio informa que ainda não há cifras marcadas e oferece acesso ao catálogo.
 

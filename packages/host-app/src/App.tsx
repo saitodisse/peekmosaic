@@ -17,6 +17,7 @@ import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-a
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
 import { findMeetingChart } from './meeting-chart';
+import { CHART_DRAFTS_SERVICE, preferredChartVersion, type ChartDraftLookup } from './preferred-chart-version';
 import { SearchResultPage } from './components/SearchResultPage';
 import { CONTENT_VIEW_SERVICE, type ContentViewProvider } from './content-view';
 import { CONTENT_EDITOR_SERVICE, type ContentEditorProvider } from './content-editor';
@@ -30,7 +31,7 @@ import { ArtistRecommendations } from './components/ArtistRecommendations';
 import { ARTIST_RECOMMENDATIONS_SERVICE, artistRankings, type ArtistRanking, type ArtistRecommendationsProvider } from './artist-recommendations';
 import { browsePage, clampSearchLimit, createFetchSearchClient, hasNextSearchPage, SEARCH_ORDER_SERVICE, searchPage } from './search';
 import type { SearchCollection, SearchLanguages, SearchLimitValue, SearchOrderProvider, SearchPageState, SearchPagination, SearchProviderError, SearchResultRow } from './search';
-import { isFavoriteResultRoute, isResultRoute, manifestUrlFromRoute, navigate, ROUTES, addonRoute, resultRoute, resultUrlFromRoute, useRoute } from './router';
+import { catalogueResultRoute, catalogueResultUrl, href, isFavoriteResultRoute, isPreferredResultRoute, isResultRoute, manifestUrlFromRoute, navigate, ROUTES, addonRoute, resultRoute, resultUrlFromRoute, useRoute } from './router';
 import { INSTALLATIONS_STORAGE_KEY, resetFactoryStorage } from './factory-reset';
 import { headersToObject, logBrowserHttpExchange } from './http-observability';
 import { isNewerAddonVersion, peekMosaicManifestUrl } from './local-manifest-suggestions';
@@ -60,13 +61,13 @@ function readSearchPageSize() {
   }
 }
 
-function normalizeArtistName(value: string): string {
+function normalizeSearchText(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
 function matchesArtist(result: SearchResultRow, artist: string): boolean {
   const artistField = result.displayFields?.find((field) => field.id === 'artist');
-  return Boolean(artistField && normalizeArtistName(artistField.value) === normalizeArtistName(artist));
+  return Boolean(artistField && normalizeSearchText(artistField.value) === normalizeSearchText(artist));
 }
 
 interface PersistedInstallations {
@@ -244,7 +245,11 @@ export function App({ importAddonModule }: AppProps = {}) {
   });
   const [logger] = useState(() => new ConsoleLogger());
   const [addons, setAddons] = useState<AddonInstance[]>([]);
+  const addonsRef = useRef(addons);
+  addonsRef.current = addons;
   const [disabledAddonUrls, setDisabledAddonUrls] = useState<string[]>([]);
+  const disabledAddonUrlsRef = useRef(disabledAddonUrls);
+  disabledAddonUrlsRef.current = disabledAddonUrls;
   const [acceptedContractFingerprints, setAcceptedContractFingerprints] = useState<Record<string, string>>({});
   const [pendingContractUrls, setPendingContractUrls] = useState<string[]>([]);
   const [searchLimits, setSearchLimits] = useState<Record<string, SearchLimitValue>>({});
@@ -257,6 +262,8 @@ export function App({ importAddonModule }: AppProps = {}) {
   const currentSearchPage = Number.isSafeInteger(searchUrlPage) && searchUrlPage > 0 ? searchUrlPage : 1;
   const currentSearchPageSize = searchUrlSize ?? savedSearchPageSize;
   const [searchInput, setSearchInput] = useState(searchUrlQuery);
+  const [artistSongInput, setArtistSongInput] = useState(searchUrlQuery);
+  useEffect(() => setArtistSongInput(searchUrlQuery), [searchUrlArtist, searchUrlQuery]);
   const shortcutsDialogRef = useRef<HTMLDialogElement>(null);
   /**
    * The query the address bar carried when the page opened.
@@ -331,7 +338,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       navigate(ROUTES.favorites);
       return;
     }
-    setResultToFocus(resultUrlFromRoute(route));
+    setResultToFocus(window.history.state?.catalogueResultUrl ?? resultUrlFromRoute(route));
     navigate(ROUTES.home);
   }, [fromFavorites, route]);
 
@@ -370,7 +377,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     const urls = [...new Set(manifestUrls)];
     if (urls.length === 0) return;
     const lifecycle = addonLifecycleRef.current;
-    const dependencyInputs = addons
+    const dependencyInputs = addonsRef.current
       .filter((addon) => addon.status !== 'error')
       .map((addon) => ({ key: addon.manifestUrl, manifest: addon.manifest }));
     const orderedUrls = orderAddonKeysByDependencies(urls, dependencyInputs);
@@ -382,7 +389,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       return;
     }
     setAddons((current) => current.map((addon) => refreshed.find((item) => item.manifestUrl === addon.manifestUrl) ?? addon));
-  }, [addons, createLoader, registry]);
+  }, [createLoader, registry]);
 
   const inspectManifest = useCallback(async (value: string): Promise<AddonManifest> => {
     const manifestUrl = normalizeManifestUrl(value);
@@ -642,6 +649,10 @@ export function App({ importAddonModule }: AppProps = {}) {
 
   const collectDisplayPage = useCallback(async (query: string, displayPage: number, pageSize: number, artistFilter: string) => {
     const requiredCount = displayPage * pageSize;
+    const sourceQuery = artistFilter || query;
+    const songQuery = artistFilter && normalizeSearchText(query) !== normalizeSearchText(artistFilter)
+      ? normalizeSearchText(query)
+      : '';
     const results: SearchResultRow[] = [];
     const errors = new Map<string, SearchProviderError>();
     const available = new Set<string>();
@@ -653,13 +664,15 @@ export function App({ importAddonModule }: AppProps = {}) {
     const maxSourcePages = artistFilter || categoryKeys.size ? Number.MAX_SAFE_INTEGER : requiredCount + 25;
 
     while (sourcePage <= maxSourcePages) {
-      const loaded = query ? await loadSearchPage(query, sourcePage) : await loadBrowsePage(sourcePage);
+      const loaded = sourceQuery ? await loadSearchPage(sourceQuery, sourcePage) : await loadBrowsePage(sourcePage);
       if (loaded.page < sourcePage) break;
       for (const category of loaded.collection.categories ?? []) available.add(category);
       for (const result of loaded.collection.results) {
         if (artistFilter && !matchesArtist(result, artistFilter)) continue;
         const category = catalogueCategory(result);
         if (category) available.add(category);
+        const title = result.displayFields?.find((field) => field.id === 'song')?.value ?? result.name;
+        if (songQuery && !normalizeSearchText(title).includes(songQuery)) continue;
         if (!categoryKeys.size || categoryKeys.has(categoryKey(category))) results.push(result);
       }
       for (const error of loaded.collection.errors) errors.set(`${error.addonName}:${error.message}`, error);
@@ -880,16 +893,16 @@ export function App({ importAddonModule }: AppProps = {}) {
   }, [addons, loadRemoteAddon, recheckDependencies, registry]);
 
   const upgradeAddon = useCallback(async (oldUrl: string, target: LocalManifestSuggestion): Promise<string | undefined> => {
-    const previous = addons.find((addon) => addon.manifestUrl === oldUrl);
+    const previous = addonsRef.current.find((addon) => addon.manifestUrl === oldUrl);
     const { manifestUrl, id, version, contractFingerprint } = target;
     if (!previous || id !== previous.manifest.id || !version || !contractFingerprint
       || !isNewerAddonVersion(version, previous.manifest.version)
-      || addons.some((addon) => peekMosaicManifestUrl(addon.manifestUrl) === manifestUrl)) {
+      || addonsRef.current.some((addon) => peekMosaicManifestUrl(addon.manifestUrl) === manifestUrl)) {
       return 'A atualização não está mais disponível. Recarregue as configurações.';
     }
 
     const lifecycle = addonLifecycleRef.current;
-    const wasDisabled = disabledAddonUrls.includes(oldUrl);
+    const wasDisabled = disabledAddonUrlsRef.current.includes(oldUrl);
     setLoading(true);
     try {
       const upgraded = await createLoader().load(manifestUrl, (manifest) => {
@@ -905,7 +918,10 @@ export function App({ importAddonModule }: AppProps = {}) {
 
       if (wasDisabled) registry.clearAddon(manifestUrl);
       registry.clearAddon(oldUrl);
+      // The next upgrade can start before React commits these state updates.
+      addonsRef.current = addonsRef.current.map((addon) => addon.manifestUrl === oldUrl ? upgraded : addon);
       setAddons((current) => current.map((addon) => addon.manifestUrl === oldUrl ? upgraded : addon));
+      disabledAddonUrlsRef.current = disabledAddonUrlsRef.current.map((url) => url === oldUrl ? manifestUrl : url);
       setDisabledAddonUrls((urls) => urls.map((url) => url === oldUrl ? manifestUrl : url));
       setPendingContractUrls((urls) => urls.filter((url) => url !== oldUrl));
       setAcceptedContractFingerprints(({ [oldUrl]: _previous, ...current }) => ({ ...current, [manifestUrl]: contractFingerprint }));
@@ -915,8 +931,8 @@ export function App({ importAddonModule }: AppProps = {}) {
 
       if (!wasDisabled) {
         const changedServices = new Set([...previous.services, ...upgraded.services]);
-        const dependents = addons.filter((addon) => addon.manifestUrl !== oldUrl
-          && !disabledAddonUrls.includes(addon.manifestUrl) && !pendingContractUrls.includes(addon.manifestUrl)
+        const dependents = addonsRef.current.filter((addon) => addon.manifestUrl !== manifestUrl
+          && !disabledAddonUrlsRef.current.includes(addon.manifestUrl) && !pendingContractUrls.includes(addon.manifestUrl)
           && addon.manifest.contract.services.some((service) => service.role === 'consumes' && changedServices.has(service.id)));
         await recheckDependencies(dependents.map((addon) => addon.manifestUrl));
       }
@@ -924,7 +940,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     } finally {
       setLoading(false);
     }
-  }, [addons, createLoader, disabledAddonUrls, pendingContractUrls, recheckDependencies, refreshResources, registry]);
+  }, [createLoader, pendingContractUrls, recheckDependencies, refreshResources, registry]);
 
   const toggleAddon = useCallback(async (manifestUrl: string) => {
     const addon = addons.find((current) => current.manifestUrl === manifestUrl);
@@ -1074,12 +1090,26 @@ export function App({ importAddonModule }: AppProps = {}) {
     return fallback;
   }, [artistPageName, searchResults, showingArtistPage]);
   const searchResultContentUrl = resultUrlFromRoute(route);
-  const selectedSearchResult = searchResultContentUrl
-    ? searchResults.find((result) => result.url === searchResultContentUrl) ?? null
-    : null;
-  const selectedSearchResultIndex = searchResultContentUrl
-    ? matchingSearchResults.findIndex((result) => result.url === searchResultContentUrl)
-    : -1;
+  const resolvingPreferredVersion = isPreferredResultRoute(route) && searchResultContentUrl !== null;
+  const drafts = registry.get<ChartDraftLookup>(CHART_DRAFTS_SERVICE);
+  const resolvePreferredVersion = useCallback(async (url: string, signal: AbortSignal) =>
+    await preferredChartVersion(url, fetchResource, drafts, signal).catch(() => undefined) ?? url, [drafts, fetchResource]);
+
+  useEffect(() => {
+    if (!installationsReady || !resolvingPreferredVersion || !searchResultContentUrl) return;
+    const controller = new AbortController();
+    void resolvePreferredVersion(searchResultContentUrl, controller.signal).then((url) => {
+      if (controller.signal.aborted || window.location.hash !== href(route)) return;
+      window.history.replaceState({ ...window.history.state, catalogueResultUrl: searchResultContentUrl }, '', href(resultRoute(url)));
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    return () => controller.abort();
+  }, [installationsReady, resolvePreferredVersion, resolvingPreferredVersion, route, searchResultContentUrl]);
+
+  const catalogueUrl = searchResultContentUrl && (window.history.state?.catalogueResultUrl ?? searchResultContentUrl);
+  const matchesCatalogueResult = (result: SearchResultRow) => result.url === catalogueUrl || catalogueResultUrl(result) === catalogueUrl;
+  const selectedSearchResult = catalogueUrl ? searchResults.find(matchesCatalogueResult) ?? null : null;
+  const selectedSearchResultIndex = catalogueUrl ? matchingSearchResults.findIndex(matchesCatalogueResult) : -1;
 
   const moveBetweenResults = (direction: -1 | 1): boolean => {
     if (fromFavorites || artistRanking || searching || !searchStateReady || selectedSearchResultIndex < 0) return false;
@@ -1092,13 +1122,13 @@ export function App({ importAddonModule }: AppProps = {}) {
     const page = Math.floor(index / currentSearchPageSize) + 1;
     const openResult = (result: SearchResultRow) => {
       if (page === currentSearchPage) {
-        navigate(resultRoute(result.url));
+        navigate(catalogueResultRoute(result));
         return;
       }
       const destination = new URL(origin);
       if (page === 1) destination.searchParams.delete('page');
       else destination.searchParams.set('page', String(page));
-      destination.hash = resultRoute(result.url);
+      destination.hash = catalogueResultRoute(result);
       // Keep the article and its catalogue page in the same history entry.
       window.history.pushState(null, '', destination);
       window.dispatchEvent(new PopStateEvent('popstate'));
@@ -1170,7 +1200,28 @@ export function App({ importAddonModule }: AppProps = {}) {
               {artistPortrait && <img key={artistPortrait} src={artistPortrait} alt="" width={360} height={360}
                 referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} />}
             </div>
-            <h1>{artistPageName}</h1>
+            <div>
+              <h1>{artistPageName}</h1>
+              <form className="host-artist-song-search" role="search" aria-label={`Músicas de ${artistPageName}`}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void setSearchUrl({ q: artistSongInput.trim() || null, page: 1 });
+                }}>
+                <label className="host-visually-hidden" htmlFor="artist-song-search">Buscar músicas deste artista</label>
+                <div className="host-header-search-field">
+                  <input id="artist-song-search" className="host-header-search-input" type="search"
+                    placeholder="Buscar músicas deste artista" value={artistSongInput}
+                    disabled={!installationsReady || !searchStateReady}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setArtistSongInput(value);
+                      if (!value) void setSearchUrl({ q: null, page: 1 });
+                    }} />
+                  <button className="host-header-search-submit" type="submit"
+                    disabled={!installationsReady || !searchStateReady}>Buscar</button>
+                </div>
+              </form>
+            </div>
           </header>
         )}
         {route === ROUTES.home && !showingArtistRanking && (
@@ -1222,16 +1273,6 @@ export function App({ importAddonModule }: AppProps = {}) {
         {route === ROUTES.settings ? (
           <section className="host-settings-page">
             <h1 id="host-settings-title">Configurações</h1>
-            <details className="host-brand-settings-panel">
-              <summary>Áudio e animação do logo</summary>
-              <p>Escolha um WAV sem compressão para tocar ao clicar no logo. O arquivo e as marcações ficam neste navegador.</p>
-              {brandAudio === false ? <p role="alert">O armazenamento local está indisponível neste navegador.</p>
-                : brandAudio === undefined || resetting ? <p role="status">Carregando configuração do logo…</p>
-                  : <BrandAudioSettings config={brandAudio} onSave={updateBrandAudio} />}
-            </details>
-            <RepertorioSettings origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
-              onSaved={(origin) => { setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
-              onClear={() => setRepertorioOrigin('')} />
             <AddonManager
               addons={addons}
               onResourcesChanged={refreshResources}
@@ -1249,14 +1290,25 @@ export function App({ importAddonModule }: AppProps = {}) {
               onAcceptContract={acceptContract}
               onFactoryReset={resetFactory}
               loading={loading}
-            />
+            >
+              <details className="host-brand-settings-panel">
+                <summary>Áudio e animação do logo</summary>
+                <p>Escolha um WAV sem compressão para tocar ao clicar no logo. O arquivo e as marcações ficam neste navegador.</p>
+                {brandAudio === false ? <p role="alert">O armazenamento local está indisponível neste navegador.</p>
+                  : brandAudio === undefined || resetting ? <p role="status">Carregando configuração do logo…</p>
+                    : <BrandAudioSettings config={brandAudio} onSave={updateBrandAudio} />}
+              </details>
+              <RepertorioSettings origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
+                onSaved={(origin) => { setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
+                onClear={() => setRepertorioOrigin('')} />
+            </AddonManager>
           </section>
         ) : showingFavorites ? (
           <FavoritesPage viewProvider={contentViewProvider} results={searchResults} fetchResource={fetchResource}
             ready={installationsReady} onArtistSearch={(artist) => runSearch(artist, artist)} />
         ) : showingMeeting ? (
           featuredMeeting ? <MeetingRankingPage key={featuredMeeting.rankingApiUrl} meeting={featuredMeeting} route={route}
-            findChart={findRankedChart} viewer={{
+            findChart={findRankedChart} resolvePreferredVersion={resolvePreferredVersion} drafts={drafts} viewer={{
               fetchResource, fetchLocalResource, viewProvider: contentViewProvider, viewAddon: contentViewAddon,
               editorProvider: contentEditorProvider, editRequested: edit === '1',
               onEditChange: (enabled) => void setSearchUrl({ edit: enabled ? '1' : null }),
@@ -1267,6 +1319,8 @@ export function App({ importAddonModule }: AppProps = {}) {
                 : repertorioOrigin && repertorioStatus === 'idle' ? 'Carregando encontro…' : 'Nenhum encontro em destaque.'}</p>
               <a href="#/settings">Configurações do encontro</a>
             </section>
+        ) : resolvingPreferredVersion ? (
+          <p className="host-article-state" role="status">Buscando versão da cifra…</p>
         ) : isSearchResultRoute ? (
           <SearchResultPage
             key={searchResultContentUrl ?? 'invalid-result'}

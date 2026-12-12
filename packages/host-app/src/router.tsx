@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { SearchResultRow } from './search';
 import type { AnchorHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react';
 
 /**
@@ -62,6 +63,22 @@ export function resultRoute(contentUrl: string, fromFavorites = false): string {
   return `${prefix}${encodeURIComponent(contentUrl)}`;
 }
 
+const PREFERRED_VERSION_SUFFIX = '/preferred';
+
+export function catalogueResultUrl(result: SearchResultRow): string {
+  return result.displayFields?.find(({ id }) => id === 'song')?.url ?? result.url;
+}
+
+export function catalogueResultRoute(result: SearchResultRow): string {
+  const route = resultRoute(catalogueResultUrl(result));
+  const versions = result.displayFields?.find(({ id }) => id === 'versions')?.value;
+  return result.type === 'chart' && versions !== '1' ? route + PREFERRED_VERSION_SUFFIX : route;
+}
+
+export function isPreferredResultRoute(route: string): boolean {
+  return route.startsWith(SEARCH_RESULT_ROUTE_PREFIX) && route.endsWith(PREFERRED_VERSION_SUFFIX);
+}
+
 export function isFavoriteResultRoute(route: string): boolean {
   return route.startsWith(FAVORITE_RESULT_ROUTE_PREFIX);
 }
@@ -76,7 +93,9 @@ export function resultUrlFromRoute(route: string): string | null {
   if (!isResultRoute(route)) return null;
 
   const prefix = isFavoriteResultRoute(route) ? FAVORITE_RESULT_ROUTE_PREFIX : SEARCH_RESULT_ROUTE_PREFIX;
-  const encodedContentUrl = route.slice(prefix.length);
+  const encodedContentUrl = isPreferredResultRoute(route)
+    ? route.slice(prefix.length, -PREFERRED_VERSION_SUFFIX.length)
+    : route.slice(prefix.length);
   if (!encodedContentUrl || encodedContentUrl.includes('/')) return null;
 
   try {

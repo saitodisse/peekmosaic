@@ -141,7 +141,11 @@ The HTTP server started by `pnpm dev` remains available as an independent exampl
 
 ### Edit a chart locally
 
-Install the local storage, chord catalogue, chord viewer, and chord editor manifests in **Settings** (`5308`, `5295`, `5305`, and `5309`). Open a chart from the catalogue and choose **Edit**. The editor loads Monaco and shows a live preview rendered by the viewer. **Save local draft** keeps your text in this browser; **Back to reading** shows the saved version. **Discard draft** returns to the published chart. Nothing is sent back to the catalogue. The add-ons collaborate through declared services, not through imports of one another.
+Install the local storage, chord catalogue, chord viewer, and chord editor manifests in **Settings** (`5308`, `5295`, `5305`, and `5309`). Open a chart from the catalogue and choose **Edit**. The editor loads Monaco and shows a live preview rendered by the viewer. **Save local draft** stores the revision in this browser and returns to reading with the updated chart. **Discard draft** returns to the published chart. The published catalogue stays intact. The add-ons collaborate through declared protocol services.
+
+Use the search field on an artist page to find a title in that artist's songs. Opening a song from the catalogue, search, or ranking prioritizes its most recent favorite, then its most recent valid local edit. The same choice applies when an administrator synchronizes chart files to Repertório do Encontro. See [Chord charts](docs/CHORD-CHART.md) for version selection, editing and reading controls.
+
+When installed plugins have upgrades, **Atualizar todos os plugins** appears at the top of **Configurações**.
 
 ## Project packages
 

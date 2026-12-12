@@ -1,5 +1,6 @@
 import { extractLyrics } from '../../tab-renderer/core/extractLyricsPreview';
 import { contentJsonUrlFromContentUrl, httpUrl, type SearchResultRow } from './search';
+import { preferredChartVersion, type ChartDraftLookup } from './preferred-chart-version';
 import type { RankingItem } from './repertorio-integration';
 
 type Song = Pick<RankingItem, 'songId' | 'title' | 'artistName'>;
@@ -8,12 +9,13 @@ type SyncedChart = { songId: string; lyrics: string; chartRecord: ChartRecord; t
 
 const isPrincipal = (label: unknown) => typeof label === 'string' && /^(principal|original)$/i.test(label.trim());
 
-async function readPrincipalRecord(chartUrl: string, fetchLocalResource: typeof fetch, signal: AbortSignal) {
-  const response = await fetchLocalResource(contentJsonUrlFromContentUrl(chartUrl), { signal });
+async function readSharedRecord(chartUrl: string, fetchLocalResource: typeof fetch, signal: AbortSignal, drafts?: ChartDraftLookup) {
+  const preferred = await preferredChartVersion(chartUrl, fetchLocalResource, drafts, signal);
+  let source = preferred ?? chartUrl;
+  const response = await fetchLocalResource(contentJsonUrlFromContentUrl(source), { signal });
   if (!response.ok) return null;
   let metadata = await response.json();
-  let source = chartUrl;
-  if (!isPrincipal(metadata?.playableVersion?.label)) {
+  if (!preferred && !isPrincipal(metadata?.playableVersion?.label)) {
     const principal = Array.isArray(metadata?.contentVersions)
       ? metadata.contentVersions.find((version: { label?: unknown } | null) => isPrincipal(version?.label))
       : undefined;
@@ -32,7 +34,15 @@ async function readPrincipalRecord(chartUrl: string, fetchLocalResource: typeof 
   const record: unknown = await local.json();
   if (!record || typeof record !== 'object' || Array.isArray(record)
     || !('text' in record) || typeof record.text !== 'string' || !record.text.trim()) return null;
-  return { chartRecord: record as ChartRecord, source };
+  let chartRecord = record as ChartRecord;
+  const draft = await drafts?.get({ sourceUrl: contentJsonUrlFromContentUrl(source) }).catch(() => undefined);
+  if (draft?.found && draft.baseChecksum && draft.baseChecksum === metadata?.chordChart?.rawTextChecksum
+    && typeof draft.text === 'string' && draft.text.trim() && draft.text !== chartRecord.text) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(draft.text));
+    const checksum = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    chartRecord = { ...chartRecord, text: draft.text, checksum };
+  }
+  return { chartRecord, source };
 }
 
 export async function collectMeetingLyrics(
@@ -42,6 +52,7 @@ export async function collectMeetingLyrics(
   signal: AbortSignal,
   progress: (done: number) => void,
   readTranspose?: (url: string) => Promise<number | undefined>,
+  drafts?: ChartDraftLookup,
 ): Promise<SyncedChart[]> {
   const result: SyncedChart[] = [];
   let done = 0;
@@ -50,7 +61,7 @@ export async function collectMeetingLyrics(
       try {
         if (!fetchLocalResource) return null;
         const chart = await findChart({ ...song, artist: null }, signal);
-        const local = chart ? await readPrincipalRecord(chart.url, fetchLocalResource, signal) : null;
+        const local = chart ? await readSharedRecord(chart.url, fetchLocalResource, signal, drafts) : null;
         if (!local) return null;
         const { chartRecord, source } = local;
         const transpose = await readTranspose?.(source).catch(() => undefined);

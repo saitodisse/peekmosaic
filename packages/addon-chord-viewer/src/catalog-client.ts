@@ -40,7 +40,7 @@ export interface CatalogPage {
   pagination?: TextPagination;
 }
 
-type FetchFn = (url: string) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+type FetchFn = (url: string, init?: RequestInit) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
 /** Accepts either a base URL or the manifest URL, which is the identity rule. */
 function baseOf(baseUrl: string): string {
@@ -128,10 +128,10 @@ export function chartFromText(value: string, id = 'pasted'): ChartRecord | undef
 }
 
 export class CatalogClient {
-  constructor(private fetchFn: FetchFn = (url) => fetch(url)) {}
+  constructor(private fetchFn: FetchFn = (url, init) => fetch(url, init)) {}
 
-  private async json<T>(url: string): Promise<T> {
-    const response = await this.fetchFn(url);
+  private async json<T>(url: string, init?: RequestInit): Promise<T> {
+    const response = init ? await this.fetchFn(url, init) : await this.fetchFn(url);
     if (!response.ok) throw new Error(`HTTP ${response.status} at ${url}`);
     return await response.json() as T;
   }
@@ -182,15 +182,16 @@ export class CatalogClient {
   }
 
   /** Reads a chart directly from a content URL, text or JSON. */
-  async chartFromUrl(url: string): Promise<ChartRecord> {
+  async chartFromUrl(url: string, refresh = false): Promise<ChartRecord> {
+    const init: RequestInit | undefined = refresh ? { cache: 'no-cache' } : undefined;
     const target = url.replace(/\/content\.txt(?=$|[?#])/u, '/content.json');
     if (!/\.json($|[?#])/u.test(target)) {
-      const response = await this.fetchFn(target);
+      const response = init ? await this.fetchFn(target, init) : await this.fetchFn(target);
       if (!response.ok) throw new Error(`HTTP ${response.status} at ${target}`);
       const body = await response.text();
       return { id: target, title: 'Chart from URL', artist: target, text: body, chords: [] };
     }
-    const record = chartFromPayload(await this.json(target), target);
+    const record = chartFromPayload(await this.json(target, init), target);
     if (!record) throw new Error(`The payload at ${target} has no chart text.`);
     return { ...record, contentJsonUrl: target };
   }
