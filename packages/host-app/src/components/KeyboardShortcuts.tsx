@@ -4,7 +4,7 @@ const shortcuts = [
   {
     title: 'Catálogo',
     commands: [
-      ['↑ / ↓', 'Selecione uma música acima ou abaixo.'],
+      ['↑ / ↓', 'Fora da lista, selecione a primeira música. Nos Cards, siga a ordem das músicas, passando de uma coluna à outra. Na Tabela, vá à linha acima ou abaixo.'],
       ['← / →', 'Mude de coluna nos Cards ou de página na Tabela. Nas bordas dos Cards, as setas também mudam de página.'],
       ['Enter', 'Abra a música selecionada.'],
       ['Home / End', 'Vá à primeira ou à última página.'],

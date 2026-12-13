@@ -288,13 +288,14 @@ describe('App add-on bootstrap', () => {
     expect(pageSize().value).toBe('5');
 
     await act(async () => {
-      pageSize().value = '10';
+      pageSize().value = '6';
       pageSize().dispatchEvent(new Event('change', { bubbles: true }));
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
-    expect(pageSize().value).toBe('10');
+    expect(pageSize().value).toBe('6');
+    expect(new URLSearchParams(window.location.search).get('size')).toBe('6');
     expect(new URLSearchParams(window.location.search).get('page')).toBeNull();
-    expect(window.localStorage.getItem('addons:state:host:search-page-size:v1')).toBe('10');
+    expect(window.localStorage.getItem('addons:state:host:search-page-size:v1')).toBe('6');
 
     async function reopenAt(path: string) {
       await act(async () => root.unmount());
@@ -305,7 +306,8 @@ describe('App add-on bootstrap', () => {
     }
 
     expect(await reopenAt('/?q=Tom+Jobim&size=25#/')).toBe('25');
-    expect(await reopenAt('/?q=Tom+Jobim#/')).toBe('10');
+    expect(await reopenAt('/?q=Tom+Jobim&size=6#/')).toBe('6');
+    expect(await reopenAt('/?q=Tom+Jobim#/')).toBe('6');
   });
 
   it('crosses catalogue page boundaries while reading articles', async () => {
@@ -399,6 +401,10 @@ describe('App add-on bootstrap', () => {
       expect(document.activeElement).toBe(cards[index]);
     }
     cards[2]!.focus();
+    pressArrow('Down');
+    expect(document.activeElement).toBe(cards[3]);
+    pressArrow('Up');
+    expect(document.activeElement).toBe(cards[2]);
     pressArrow('Right');
     expect(document.activeElement).toBe(cards[2]);
     columnCount = 1;

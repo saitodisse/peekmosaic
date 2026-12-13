@@ -58,6 +58,7 @@ interface SearchResultsTableProps {
 export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, categories, selectedCategories, onCategoriesChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
   const [layout, setLayout] = useState(readLayout);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const catalogueRef = useRef<HTMLElement>(null);
   const resultRowsRef = useRef(new Map<number, HTMLElement>());
   const chooseLayout = (next: CatalogueLayout) => {
     setLayout(next);
@@ -132,8 +133,19 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target instanceof Element ? event.target : null;
+      const activeRowIndex = Number(target?.closest<HTMLElement>('[data-result-index]')?.dataset.resultIndex);
+      const activeRow = resultRowsRef.current.get(activeRowIndex);
+      const verticalArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+      if (verticalArrow && !activeRow) {
+        const firstRow = resultRowsRef.current.get(0);
+        if (firstRow && !loading && !event.defaultPrevented && !event.isComposing &&
+          !document.querySelector('dialog[open], [aria-modal="true"]')) {
+          event.preventDefault();
+          firstRow.focus();
+        }
+        return;
+      }
       if (target?.closest('.host-artist-sidebar, .host-catalog-category-filter, .host-artist-song-search')) return;
-      const searchField = target?.closest<HTMLInputElement>('#global-addon-search');
 
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -144,25 +156,27 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
 
       if (event.key === 'Enter' && target?.closest('button, a')) return;
 
-      const activeRowIndex = Number(target?.closest<HTMLElement>('[data-result-index]')?.dataset.resultIndex);
-      const activeCard = layout === 'cards' ? resultRowsRef.current.get(activeRowIndex) : undefined;
+      const activeCard = layout === 'cards' ? activeRow : undefined;
       const horizontalArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
-      const verticalArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
       if (activeCard && (horizontalArrow || verticalArrow)) {
         event.preventDefault();
         if (loading) return;
+        if (verticalArrow) {
+          // Cards follow catalogue order down each column, then into the next column.
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          resultRowsRef.current.get(activeRowIndex + step)?.focus();
+          return;
+        }
         // Match the visible grid so keyboard movement also follows a responsive reflow.
-        const axis = horizontalArrow ? 'offsetLeft' : 'offsetTop';
-        const crossAxis = horizontalArrow ? 'offsetTop' : 'offsetLeft';
-        const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+        const direction = event.key === 'ArrowLeft' ? -1 : 1;
         let neighbor: HTMLElement | undefined;
         let nearestDistance = Infinity;
-        let outerColumn = horizontalArrow;
+        let outerColumn = true;
         for (const card of resultRowsRef.current.values()) {
-          const distance = (card[axis] - activeCard[axis]) * direction;
+          const distance = (card.offsetLeft - activeCard.offsetLeft) * direction;
           if (distance <= 0) continue;
           outerColumn = false;
-          if (card[crossAxis] === activeCard[crossAxis] && distance < nearestDistance) {
+          if (card.offsetTop === activeCard.offsetTop && distance < nearestDistance) {
             neighbor = card;
             nearestDistance = distance;
           }
@@ -205,18 +219,13 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
 
       if (!verticalArrow) return;
       if (loading) return;
-      if (target?.closest('textarea, select, [contenteditable="true"]')) return;
-      if (target?.closest('input') && !searchField) return;
-      if (target?.closest('button')) return;
+      if (target?.closest('input, textarea, select, button, [contenteditable="true"]')) return;
 
       event.preventDefault();
-      const rows = [...resultRowsRef.current.entries()].sort(([left], [right]) => left - right).map(([, row]) => row);
-      const activeIndex = Number.isInteger(activeRowIndex) && activeRowIndex >= 0 ? activeRowIndex : -1;
       const direction = event.key === 'ArrowDown' ? 1 : -1;
-      const nextIndex = activeIndex < 0 ? (direction > 0 ? 0 : rows.length - 1) : activeIndex + direction;
-
-      if (nextIndex >= 0 && nextIndex < rows.length) {
-        rows[nextIndex]?.focus();
+      const nextRow = resultRowsRef.current.get(activeRowIndex + direction);
+      if (nextRow) {
+        nextRow.focus();
         return;
       }
 
@@ -266,7 +275,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
       {category && <div className="host-catalog-detail host-catalog-category">
         <button type="button" aria-label={`Filtrar apenas ${category}`} onClick={() => {
           onCategoriesChange([category]);
-          headingRef.current?.focus();
+        (headingRef.current ?? catalogueRef.current)?.focus();
         }}>{category}</button>
       </div>}
       {album?.title && <div className="host-catalog-detail">
@@ -294,7 +303,8 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     ...(results.some((result) => fieldFor(result, 'versions')) ? [{ id: 'versions', label: 'Versões' }] : []),
     { id: 'description', label: 'Descrição' },
   ];
-  const title = soloCategory ?? (query ? 'Resultados da busca' : layout === 'cards' ? 'Catálogo de músicas' : 'Catálogo');
+  const title = soloCategory ?? (query ? 'Resultados da busca' : 'Catálogo');
+  const hasCatalogueHeading = Boolean(artistFilter) || layout === 'table';
   const showPagination = results.length > 0 || canGoPrevious || canGoNext;
   const catalogueCount = (
     <span role="status" className="host-catalog-count">
@@ -303,13 +313,14 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
   );
 
   return (
-    <section className={`host-search-results is-${layout}`} lang="pt-BR" aria-label="Catálogo e resultados">
+    <section ref={catalogueRef} tabIndex={hasCatalogueHeading ? undefined : -1}
+      className={`host-search-results is-${layout}${artistFilter ? '' : ' host-home-catalog'}`} lang="pt-BR" aria-label="Catálogo e resultados">
       {artistFilter ? (
         <div className="host-artist-catalog-heading">
           <h2 ref={headingRef} tabIndex={-1} className="host-artist-songs-title">{soloCategory ?? 'Músicas'}</h2>
           {listsSomething && catalogueCount}
         </div>
-      ) : <h1 ref={headingRef} tabIndex={-1}>{title}</h1>}
+      ) : hasCatalogueHeading && <h1 ref={headingRef} tabIndex={-1}>{title}</h1>}
       {query && !artistFilter && <p className="host-catalog-description">Busca por “{query}”</p>}
       {!query && layout === 'table' && browsing && <p className="host-catalog-description">
         Todas as músicas publicadas ({providerCount} {providerCount === 1 ? 'complemento ativo' : 'complementos ativos'}).
@@ -351,7 +362,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
                 {selectedCategories.length > 0 && (
                   <button type="button" className="host-catalog-clear-categories" onClick={() => {
                     onCategoriesChange([]);
-                    headingRef.current?.focus({ preventScroll: true });
+                    (headingRef.current ?? catalogueRef.current)?.focus({ preventScroll: true });
                   }}>Limpar categorias</button>
                 )}
               </div>

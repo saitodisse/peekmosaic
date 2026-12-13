@@ -272,7 +272,7 @@ export function MeetingRankingPage({ meeting, route, findChart, resolvePreferred
         <strong>{item.title}</strong>
         {(item.artist?.name || item.artistName) && <span>{item.artist?.name || item.artistName}</span>}
       </span>
-      {!table && <span>{item.points} pts</span>}
+      {!table && <span className="host-meeting-song-points">{item.points} pts</span>}
       <span aria-hidden="true">›</span>
     </Link>
   );
@@ -316,10 +316,7 @@ export function MeetingRankingPage({ meeting, route, findChart, resolvePreferred
         <ol className="host-meeting-songs" aria-label="Ranking de músicas">
           {items.map((item) => (
             <li key={item.songId} value={item.position} data-unknown={unknown.has(item.songId)}>
-              <div className="host-meeting-song-card">
-                {openSong(item)}
-                {markButton(item.songId)}
-              </div>
+              {openSong(item)}
               {showVoters && <div className="host-meeting-song-meta">{renderVoters(item.songId)}</div>}
             </li>
           ))}

@@ -39,7 +39,7 @@ import type { LocalManifestSuggestion } from './local-manifest-suggestions';
 
 const SEARCH_STATE_KEY = 'host:search:results:v1';
 const SEARCH_PAGE_SIZE_STORAGE_KEY = 'addons:state:host:search-page-size:v1';
-const SEARCH_PAGE_SIZES = [5, 10, 25, 50, 100] as const;
+const SEARCH_PAGE_SIZES = [5, 6, 10, 25, 50, 100] as const;
 const DEFAULT_SEARCH_PAGE_SIZE = 25;
 const SEARCH_URL_PARAMS = {
   q: parseAsString.withDefault(''),

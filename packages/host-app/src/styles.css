@@ -2880,6 +2880,19 @@ a { color: var(--pm-link); }
   font-size: max(14px, 1.0625rem);
 }
 
+.host-home-catalog .host-catalog-card .host-catalog-versions {
+  padding: .25rem .5rem;
+  border-color: var(--pm-border);
+  background: transparent;
+  color: var(--pm-muted);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.host-home-catalog .host-catalog-card:is(:focus-visible, :has(:focus-visible)) .host-catalog-versions {
+  color: inherit;
+}
+
 .host-catalog-detail { color: var(--pm-muted); font-size: max(14px, 1.0625rem); overflow-wrap: anywhere; }
 .host-catalog-category button {
   min-block-size: 44px;
@@ -2940,6 +2953,43 @@ a { color: var(--pm-link); }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+
+.host-app-shell > .host-home-main:has(> .host-home-catalog.is-cards) {
+  padding-block-start: .875rem;
+}
+
+.host-home-catalog.is-cards > .host-catalog-toolbar {
+  --pm-catalog-control-height: 36px;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin-block: .5rem .875rem;
+  font-size: .875rem;
+}
+
+.host-home-catalog.is-cards > .host-catalog-toolbar:first-child {
+  margin-block-start: 0;
+}
+
+.host-home-catalog.is-cards > .host-catalog-toolbar :is(.host-catalog-options, .host-catalog-pagination) {
+  gap: .375rem .5rem;
+}
+
+.host-home-catalog.is-cards > .host-catalog-toolbar :is(button, select, summary) {
+  min-block-size: var(--pm-catalog-control-height);
+  padding: .25rem .625rem;
+  font-size: inherit;
+}
+
+.host-home-catalog.is-cards > .host-catalog-toolbar .host-catalog-count {
+  color: var(--pm-muted);
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .host-home-catalog.is-cards > .host-catalog-toolbar {
+    --pm-catalog-control-height: 44px;
+  }
+}
+
 .host-catalog-album-filter { min-inline-size: 0; max-inline-size: 100%; }
 .host-catalog-album-filter select { min-inline-size: 0; max-inline-size: min(100%, 23rem); text-overflow: ellipsis; }
 .host-catalog-table .host-search-result-row:focus-visible .host-catalog-detail { color: inherit; }
@@ -2989,6 +3039,129 @@ a { color: var(--pm-link); }
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     grid-auto-flow: row;
+  }
+}
+
+@media (max-width: 700px) {
+  .host-app-shell:has(> .host-home-main > .host-home-catalog.is-cards) .host-site-header {
+    --pm-header-control-height: 44px;
+    padding-block: .375rem;
+  }
+
+  .host-app-shell:has(> .host-home-main > .host-home-catalog.is-cards) .host-header-inner {
+    gap: .25rem .5rem;
+  }
+
+  .host-app-shell:has(> .host-home-main > .host-home-catalog.is-cards) .host-brand {
+    min-height: 2rem;
+    font-size: 1.125rem;
+  }
+
+  .host-app-shell:has(> .host-home-main > .host-home-catalog.is-cards) .host-header-nav {
+    gap: .25rem;
+  }
+
+  .host-app-shell:has(> .host-home-main > .host-home-catalog.is-cards)
+    :is(.host-header-link, .host-header-search-submit, .host-header-search-input) {
+    padding: .25rem .5rem;
+    font-size: .875rem;
+  }
+
+  .host-app-shell:has(> .host-home-main > .host-home-catalog.is-cards) .host-header-link {
+    padding-inline: .375rem;
+  }
+
+  .host-home-catalog.is-cards > .host-catalog-toolbar :is(button, select, summary) {
+    padding-inline: .375rem;
+  }
+
+  .host-home-catalog.is-cards .host-catalog-actions {
+    gap: .375rem .25rem;
+    font-size: .8125rem;
+  }
+
+  .host-home-catalog.is-cards .host-catalog-filters {
+    width: 100%;
+  }
+
+  .host-home-catalog.is-cards .host-catalog-filters .host-search-page-size {
+    display: grid;
+    gap: .125rem;
+    min-width: 0;
+  }
+
+  .host-home-catalog.is-cards .host-catalog-sort {
+    flex: 1 1 9rem;
+  }
+
+  .host-home-catalog.is-cards .host-catalog-sort select {
+    width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
+  .host-home-catalog .host-catalog-grid {
+    gap: .375rem;
+  }
+
+  .host-home-catalog .host-catalog-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: .375rem;
+    min-height: 0;
+    padding: .375rem .5rem;
+  }
+
+  .host-home-catalog .host-catalog-card .host-catalog-artwork {
+    grid-row: auto;
+    inline-size: 3rem;
+  }
+
+  .host-home-catalog .host-catalog-card-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: .25rem;
+  }
+
+  .host-home-catalog .host-catalog-card .host-catalog-song {
+    flex-basis: 100%;
+    font-size: 1.0625rem;
+  }
+
+  .host-home-catalog .host-catalog-card-text .host-catalog-detail {
+    font-size: .875rem;
+  }
+
+  .host-home-catalog .host-catalog-card :is(.host-search-artist-filter, .host-catalog-category button) {
+    position: relative;
+    min-block-size: 2rem;
+    font-size: .8125rem;
+  }
+
+  .host-home-catalog .host-catalog-card .host-catalog-versions {
+    grid-column: auto;
+    padding: .125rem .1875rem;
+    font-size: .75rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .host-home-catalog .host-catalog-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .host-home-catalog .host-catalog-card-text {
+    grid-row: span 2;
+  }
+
+  .host-home-catalog .host-catalog-card .host-catalog-artwork {
+    inline-size: 2.5rem;
+    justify-self: center;
+  }
+
+  .host-home-catalog .host-catalog-card .host-catalog-versions {
+    grid-column: 1;
+    justify-self: center;
   }
 }
 
@@ -3236,27 +3409,32 @@ a { color: var(--pm-link); }
 .host-meeting-unknown:focus-visible { color: var(--pm-link); }
 .host-meeting-unknown[data-unknown="true"] { color: var(--pm-warning); font-weight: 700; }
 
-.host-meeting-song-card {
+.host-meeting-songs .host-meeting-song {
+  column-gap: clamp(.35rem, 1.5vw, .75rem);
+  padding-block: 0;
+  padding-inline-start: 0;
+  padding-inline-end: .5rem;
+}
+
+.host-meeting-songs .host-meeting-song-name {
+  padding-block: .65rem;
+  font-size: clamp(1rem, 4.5vw, 1.5rem);
+}
+
+.host-meeting-song-points {
+  font-size: .875rem;
+}
+
+.host-meeting-songs .host-meeting-portrait {
   position: relative;
-  border: 1px solid var(--pm-border);
-  border-radius: .65rem;
-  background: var(--pm-surface);
+  align-self: stretch;
+  width: clamp(4.5rem, 16vw, 6rem);
+  border-radius: calc(.65rem - 1px) 0 0 calc(.65rem - 1px);
 }
 
-.host-meeting-song-card .host-meeting-song {
-  padding-block-end: 2.75rem;
-  border: 0;
-  background: transparent;
-}
-
-.host-meeting-song-card .host-meeting-song:is(:hover, :focus-visible) {
-  background: var(--pm-selected);
-}
-
-.host-meeting-song-card > .host-meeting-unknown {
+.host-meeting-songs .host-meeting-portrait img {
   position: absolute;
-  inset-inline-end: .45rem;
-  inset-block-end: 0;
+  inset: 0;
 }
 
 .host-meeting-song-meta { margin-block: .3rem .85rem; }

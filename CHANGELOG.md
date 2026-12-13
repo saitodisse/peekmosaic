@@ -4,6 +4,14 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.37.0] - 2026-12-12
+
+### Changed
+
+- Make the mobile music catalogue denser while keeping controls touch-friendly, with a six-item page-size option.
+- Align arrow-key navigation with card and table layouts, and return focus to the catalogue after category changes.
+- Simplify ranking-list rows by keeping repertoire marking in the table view.
+
 ## [1.36.0] - 2026-12-12
 
 ### Added

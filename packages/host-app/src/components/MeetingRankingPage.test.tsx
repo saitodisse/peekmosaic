@@ -155,6 +155,7 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     await show('/meeting');
     expect(fetchRanking).toHaveBeenCalledTimes(1);
     expect(container.querySelector('table')).toBeNull();
+    expect(container.querySelector('ol .host-meeting-unknown')).toBeNull();
     const tableButton = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Tabela')!;
     await act(async () => tableButton.click());
     const rows = () => [...container.querySelectorAll('tbody tr')];
