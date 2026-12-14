@@ -13,6 +13,7 @@
     "@addons-poc/protocol": "1.0.0",
     "json-highlighter": "1.5.0",
     "nuqs": "2.10.1",
+    "qrcode.react": "4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

@@ -12,6 +12,7 @@ import { Header } from './components/Header';
 import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
+import { MeetingInvite } from './components/MeetingInvite';
 import { fetchFeaturedMeeting, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
@@ -1357,6 +1358,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         )}
       </main>
 
+      <MeetingInvite route={route} />
     </div>
   );
 }

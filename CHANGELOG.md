@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.38.0] - 2026-12-13
+
+### Added
+
+- Display a Repertório do Encontro invitation QR in the corner of the app, with a full-screen view and controls to hide and restore it.
+
 ## [1.37.0] - 2026-12-12
 
 ### Changed
