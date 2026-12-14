@@ -145,6 +145,18 @@ Install the local storage, chord catalogue, chord viewer, and chord editor manif
 
 Use the search field on an artist page to find a title in that artist's songs. Opening a song from the catalogue, search, or ranking prioritizes its most recent favorite, then its most recent valid local edit. The same choice applies when an administrator synchronizes chart files to Repertório do Encontro. See [Chord charts](docs/CHORD-CHART.md) for version selection, editing and reading controls.
 
+### Synchronize charts with the local Repertório
+
+The local setup lets you test the same ranking and chart sharing flow as production. Keep a dedicated browser profile so the catalogue stored in IndexedDB stays available when you reopen the browser. A temporary automation session can check pages, but use a visible browser with a persistent profile for imports and GitHub sign-in.
+
+1. Start both projects with their development commands. Open PeekMosaic at `http://localhost:5280` and Repertório at `http://localhost:5290`. Use the same hostname each time so the browser can find its stored catalogue.
+2. In PeekMosaic **Configurações**, install **Chord Chart Catalogue** and **Chord Chart Viewer** from the local manifest suggestions. In the catalogue settings, choose the files from the scraper's `zip/` folder under **Local archives**. Select all parts of the chosen export. The files are processed in the browser. Wait for the report and verify a known title by searching the catalogue after a reload.
+3. If an archive reports invalid metadata, inspect the named `.source.json` and its matching `.txt`. Repair invalid pairs at the source when possible. For local testing, repackage the valid pairs in a separate copy of the failed archive, preserving their relative paths, and import that copy. Keep the original export intact.
+4. Open `http://localhost:5290/admin` and select **Abrir convite no PeekMosaic** for the desired meeting. Choose **Conectar como administrador e sincronizar cifras** in PeekMosaic. Use **Entrar no modo local e sincronizar** when the Repertório dev server has `LOCAL_ADMIN=true`. If GitHub is required, finish sign-in in the visible browser and return to the sync window.
+5. Compare the number of synchronized charts with the number of songs in the ranking. Open the song details in Repertório to verify the lyrics and use **Mostrar acordes** to check the full chart. If a song is still unavailable, check that its title and artist match a chart in this profile, then synchronize again. Repeat the sync after importing more charts or changing the ranking.
+
+On WSL with WSLg, a visible Chromium can be opened with `chromium --user-data-dir="$HOME/.local/share/peekmosaic-repertorio-test/desktop" http://localhost:5280/ http://localhost:5290/`. Substitute the installed Chromium executable if needed. The song URL parameter `seguir=0` lets you inspect a particular song while the presenter changes songs in PeekMosaic. It still shows the latest saved chart when the page is reloaded.
+
 When installed plugins have upgrades, **Atualizar todos os plugins** appears at the top of **Configurações**.
 
 ## Project packages

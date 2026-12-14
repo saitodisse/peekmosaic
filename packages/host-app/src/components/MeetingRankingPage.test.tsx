@@ -5,9 +5,10 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { meetingSongRoute } from '../router';
 import type { RankingItem } from '../repertorio-integration';
+import type { SearchResultRow } from '../search';
 import { MeetingRankingPage } from './MeetingRankingPage';
 
-vi.mock('../favorites-store', () => ({ isFavorite: async () => false }));
+vi.mock('../favorites-store', () => ({ isFavorite: async () => false, listFavorites: async () => [] }));
 
 it('opens ranked charts and follows ranking order across API pages, independently of search filters', async () => {
   const meeting = { id: 'm', name: 'Encontro de teste', rankingUrl: 'https://example.org/r/m',
@@ -39,16 +40,20 @@ it('opens ranked charts and follows ranking order across API pages, independentl
   const previousScrollIntoView = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = scrollIntoView;
   const container = document.createElement('div');
-  document.body.append(container);
+  const readingStatus = document.createElement('div');
+  readingStatus.id = 'host-reading-status';
+  document.body.append(container, readingStatus);
   const root = createRoot(container);
   const show = async (route: string) => {
     window.history.replaceState(null, '', `/?q=outra+musica&categories=Jazz#${route}`);
     await act(async () => root.render(<MeetingRankingPage meeting={meeting} route={route}
-      findChart={findChart} resolvePreferredVersion={resolvePreferredVersion} viewer={{ fetchResource, viewProvider }} />));
+      findChart={findChart} resolvePreferredVersion={resolvePreferredVersion}
+      meetingQr={{ url: meeting.rankingUrl, label: 'QR Code do ranking' }} viewer={{ fetchResource, viewProvider }} />));
   };
   try {
     await show('/meeting');
     expect([...container.querySelectorAll('ol strong')].map((item) => item.textContent)).toEqual(['Zebra', 'Água']);
+    expect(container.querySelector('.host-meeting-invite a')?.getAttribute('href')).toBe(meeting.rankingUrl);
     expect(findChart).not.toHaveBeenCalled();
     expect(container.querySelector('ol a')?.getAttribute('href')).toBe('#/meeting/z');
 
@@ -59,7 +64,12 @@ it('opens ranked charts and follows ranking order across API pages, independentl
     const tabs = [...sidebar.querySelectorAll<HTMLButtonElement>('[role=tab]')];
     expect(tabs.map((tab) => tab.textContent)).toEqual(['Geral', 'Versões', 'Relações do artista', 'Configurações', 'Ranking']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    const headerQr = readingStatus.querySelector('.host-meeting-invite-preview');
+    expect(headerQr?.querySelector('svg')).toBeTruthy();
     await act(async () => tabs[4].click());
+    expect(readingStatus.querySelector('.host-meeting-invite-preview')).toBe(headerQr);
+    expect(container.querySelector('.host-meeting-invite')).toBeNull();
+    expect(readingStatus.querySelector('dialog')).toBeNull();
     const summary = sidebar.querySelector('section[aria-label="Resumo da música no ranking"]');
     expect(summary?.querySelector('.host-meeting-score')?.textContent).toBe('6 pontos');
     expect(summary?.querySelector('a[aria-label="Próxima: Água"]')?.getAttribute('href')).toBe('#/meeting/a');
@@ -86,6 +96,7 @@ it('opens ranked charts and follows ranking order across API pages, independentl
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    readingStatus.remove();
     window.history.replaceState(null, '', originalUrl);
     HTMLElement.prototype.scrollIntoView = previousScrollIntoView;
     vi.unstubAllGlobals();
@@ -145,11 +156,19 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
-  const findChart = async () => null;
+  const chartUrl = 'https://example.org/chart/first/content.txt';
+  const localChartRecordUrl = 'https://example.org/chart/first/content.indexeddb.json';
+  const chartRecord = { text: 'C   G\nUma canção de teste' };
+  const findChart = async (song: Pick<RankingItem, 'songId'>) => song.songId === 'first'
+    ? { url: chartUrl } as SearchResultRow
+    : null;
+  const fetchLocalResource: typeof fetch = async (url) => String(url) === localChartRecordUrl
+    ? Response.json(chartRecord)
+    : Response.json({ playableVersion: { label: 'Principal' }, localChartRecordUrl });
   const show = async (route: string, key = 'original') => {
     window.history.replaceState(null, '', `/#${route}`);
     await act(async () => root.render(<MeetingRankingPage key={key} meeting={meeting} route={route}
-      findChart={findChart} viewer={{}} />));
+      findChart={findChart} viewer={{ fetchLocalResource }} />));
   };
   try {
     await show('/meeting');
@@ -183,13 +202,14 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
     expect(rows()[0]?.querySelector('.host-meeting-vetos dd')?.textContent).toBe('Rui');
     expect(popup.postMessage).toHaveBeenCalledWith({
-      type: 'peekmosaic:ranking-lyrics', request: data.request, items: [],
+      type: 'peekmosaic:ranking-lyrics', request: data.request,
+      items: [expect.objectContaining({ songId: 'first', chartRecord })],
     }, bridge.origin);
     await act(async () => window.dispatchEvent(new MessageEvent('message', {
       origin: bridge.origin, source: popup,
-      data: { type: 'repertorio:ranking-lyrics-result', request: data.request, saved: 0, failed: false },
+      data: { type: 'repertorio:ranking-lyrics-result', request: data.request, saved: 1, failed: false },
     })));
-    expect(container.querySelector('[role="status"]')?.textContent).toBe('0 de 3 cifras sincronizadas ao Repertório.');
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('1 de 3 cifras sincronizadas ao Repertório.');
     await act(async () => rows()[1]?.querySelector('button')?.click());
     expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
 
@@ -203,6 +223,9 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     expect(location.hash).toBe('#/meeting/first');
 
     await show('/meeting', 'restored');
+    expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
+    expect(rows()[0]?.querySelector('.host-meeting-vetos dd')?.textContent).toBe('Rui');
+    expect(open).toHaveBeenCalledTimes(1);
     expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
     await act(async () => rows()[1]?.querySelector('button')?.click());
     expect(rows()[1]?.getAttribute('data-unknown')).toBe('false');

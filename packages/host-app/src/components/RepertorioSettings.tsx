@@ -6,12 +6,16 @@ export function RepertorioSettings({
   origin,
   status,
   featuredMeeting,
+  showMeetingQr,
+  onShowMeetingQrChange,
   onSaved,
   onClear,
 }: {
   origin: string;
   status: 'idle' | 'connected' | 'unavailable';
   featuredMeeting: FeaturedMeeting | null;
+  showMeetingQr: boolean;
+  onShowMeetingQrChange: (enabled: boolean) => void;
   onSaved: (origin: string) => void;
   onClear: () => void;
 }) {
@@ -44,6 +48,10 @@ export function RepertorioSettings({
         <h2 id="host-repertorio-settings-title">Ranking do encontro</h2>
         <p>Conecte sua instância do Repertório do Encontro para mostrar o ranking compartilhado no cabeçalho.</p>
       </div>
+      <label>
+        <input type="checkbox" checked={showMeetingQr} onChange={(event) => onShowMeetingQrChange(event.currentTarget.checked)} />
+        {' '}Exibir sempre o QR Code do encontro
+      </label>
       {localOrigin ? <p>Instância local em <a href={localOrigin}>{localOrigin}</a>.</p> : <form onSubmit={save}>
         <label className="host-repertorio-field">
           <span>Endereço da instância</span>

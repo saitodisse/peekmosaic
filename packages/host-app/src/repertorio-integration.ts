@@ -60,9 +60,19 @@ export function saveRepertorioOrigin(value: string): string {
   return origin;
 }
 
-export async function fetchFeaturedMeeting(origin: string, signal?: AbortSignal): Promise<FeaturedMeeting | null> {
+export function fetchFeaturedMeeting(origin: string, signal?: AbortSignal): Promise<FeaturedMeeting | null> {
+  return fetchMeeting(origin, '/api/v1/integration/featured-meeting', signal);
+}
+
+export function fetchMeetingFromInvite(invite: string, signal?: AbortSignal): Promise<FeaturedMeeting | null> {
+  const { origin, pathname } = new URL(invite);
+  const code = pathname.split('/')[2];
+  return fetchMeeting(origin, `/api/v1/integration/meetings/${encodeURIComponent(code)}`, signal);
+}
+
+async function fetchMeeting(origin: string, path: string, signal?: AbortSignal): Promise<FeaturedMeeting | null> {
   const base = normalizeRepertorioOrigin(origin);
-  const response = await fetch(new URL('/api/v1/integration/featured-meeting', base), {
+  const response = await fetch(new URL(path, base), {
     cache: 'no-store', signal,
   });
   if (!response.ok) throw new Error(`A instância respondeu com ${response.status}.`);

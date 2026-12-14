@@ -4,6 +4,18 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.39.0] - 2026-12-14
+
+### Added
+
+- Keep the meeting QR visible on the ranking and in the song header, with a persistent setting to hide it.
+- Open a specific Repertório meeting for local testing and synchronize the browser catalogue using local admin sign-in.
+
+### Changed
+
+- Give titles and artists more space in the ranking, with quieter scores and voter names.
+- Save the latest voter contributions per meeting in the browser so they remain available between syncs.
+
 ## [1.38.0] - 2026-12-13
 
 ### Added

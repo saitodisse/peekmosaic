@@ -12,8 +12,8 @@ import { Header } from './components/Header';
 import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
-import { MeetingInvite } from './components/MeetingInvite';
-import { fetchFeaturedMeeting, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
+import { MeetingInvite, useMeetingInvite } from './components/MeetingInvite';
+import { fetchFeaturedMeeting, fetchMeetingFromInvite, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
@@ -169,8 +169,19 @@ interface AppProps {
 export function App({ importAddonModule }: AppProps = {}) {
   const [brandAudio, setBrandAudio] = useState<BrandAudioConfig | null | false>();
   const [resetting, setResetting] = useState(false);
+  const route = useRoute();
+  const invite = useMeetingInvite(route);
+  const inviteUrl = invite?.url;
+  const selectedInvite = invite?.openMeeting ? invite.url : undefined;
   const [repertorioOrigin, setRepertorioOrigin] = useState('');
   const [repertorioRefreshKey, setRepertorioRefreshKey] = useState(0);
+  const [showMeetingQr, setShowMeetingQr] = useState(() => {
+    try { return localStorage.getItem('peekmosaic:meeting-qr') !== 'off'; } catch { return true; }
+  });
+  const updateMeetingQr = (enabled: boolean) => {
+    setShowMeetingQr(enabled);
+    try { localStorage.setItem('peekmosaic:meeting-qr', enabled ? 'on' : 'off'); } catch { /* Apply for this session. */ }
+  };
   const [featuredMeeting, setFeaturedMeeting] = useState<FeaturedMeeting | null>(null);
   const [repertorioStatus, setRepertorioStatus] = useState<'idle' | 'connected' | 'unavailable'>('idle');
   const brandAudioWriteRef = useRef<Promise<void> | null>(null);
@@ -199,7 +210,9 @@ export function App({ importAddonModule }: AppProps = {}) {
       const controller = new AbortController();
       currentRequest = controller;
       try {
-        const meeting = await fetchFeaturedMeeting(repertorioOrigin, controller.signal);
+        const meeting = selectedInvite
+          ? await fetchMeetingFromInvite(selectedInvite, controller.signal)
+          : await fetchFeaturedMeeting(repertorioOrigin, controller.signal);
         if (!stopped) {
           setFeaturedMeeting(meeting);
           setRepertorioStatus('connected');
@@ -222,7 +235,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [repertorioOrigin, repertorioRefreshKey]);
+  }, [repertorioOrigin, repertorioRefreshKey, selectedInvite]);
 
   const updateBrandAudio = async (config: BrandAudioConfig | null) => {
     const write = saveBrandAudio(config);
@@ -319,10 +332,14 @@ export function App({ importAddonModule }: AppProps = {}) {
     if (factoryResetRef.current && addons.length === 0) return;
     void retainInstalledAddons(addons.filter((addon) => addon.status === 'ready').map((addon) => addon.manifestUrl));
   }, [addons]);
-  const route = useRoute();
   const isSearchResultRoute = isResultRoute(route);
   const showingFavorites = route === ROUTES.favorites;
   const showingMeeting = route === ROUTES.meeting || route.startsWith(`${ROUTES.meeting}/`);
+  const meetingQr = showMeetingQr
+    ? inviteUrl ? { url: inviteUrl, label: 'QR Code do convite' }
+      : featuredMeeting && showingMeeting ? { url: featuredMeeting.rankingUrl, label: 'QR Code do ranking' }
+        : undefined
+    : undefined;
   const findRankedChart = useCallback(async (song: Parameters<typeof findMeetingChart>[0], signal: AbortSignal) => {
     if (!installationsReady) return null;
     const client = createFetchSearchClient((input, init) => fetchResource(input, { ...init, signal }));
@@ -1300,6 +1317,7 @@ export function App({ importAddonModule }: AppProps = {}) {
                     : <BrandAudioSettings config={brandAudio} onSave={updateBrandAudio} />}
               </details>
               <RepertorioSettings origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
+                showMeetingQr={showMeetingQr} onShowMeetingQrChange={updateMeetingQr}
                 onSaved={(origin) => { setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
                 onClear={() => setRepertorioOrigin('')} />
             </AddonManager>
@@ -1309,7 +1327,7 @@ export function App({ importAddonModule }: AppProps = {}) {
             ready={installationsReady} onArtistSearch={(artist) => runSearch(artist, artist)} />
         ) : showingMeeting ? (
           featuredMeeting ? <MeetingRankingPage key={featuredMeeting.rankingApiUrl} meeting={featuredMeeting} route={route}
-            findChart={findRankedChart} resolvePreferredVersion={resolvePreferredVersion} drafts={drafts} viewer={{
+            findChart={findRankedChart} resolvePreferredVersion={resolvePreferredVersion} drafts={drafts} meetingQr={meetingQr} viewer={{
               fetchResource, fetchLocalResource, viewProvider: contentViewProvider, viewAddon: contentViewAddon,
               editorProvider: contentEditorProvider, editRequested: edit === '1',
               onEditChange: (enabled) => void setSearchUrl({ edit: enabled ? '1' : null }),
@@ -1358,7 +1376,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         )}
       </main>
 
-      <MeetingInvite route={route} />
+      {meetingQr && !showingMeeting && <MeetingInvite link={meetingQr} />}
     </div>
   );
 }

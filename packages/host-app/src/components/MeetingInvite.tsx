@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { localRepertorioOrigin } from '../repertorio-integration';
+import { ROUTES } from '../router';
 
 const inviteRoute = '/convite';
 
@@ -18,51 +20,38 @@ function readInvite(route: string): string | null {
   }
 }
 
-export function MeetingInvite({ route }: { route: string }) {
-  const [invite, setInvite] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
+export function useMeetingInvite(route: string) {
+  const [invite, setInvite] = useState<{ url: string; openMeeting: boolean } | null>(null);
 
   useEffect(() => {
     if (route !== inviteRoute && !route.startsWith(`${inviteRoute}?`)) return;
 
     const url = readInvite(route);
-    if (url) {
-      setInvite(url);
-      setHidden(false);
-    }
+    const params = new URLSearchParams(route.slice(inviteRoute.length + 1));
+    const openMeeting = Boolean(url && params.get('abrir') === '1'
+      && new URL(url).origin === localRepertorioOrigin());
+    if (url) setInvite({ url, openMeeting });
 
     const destination = new URL(window.location.href);
-    destination.hash = '/';
+    destination.hash = openMeeting ? ROUTES.meeting : ROUTES.home;
     window.history.replaceState(window.history.state, '', destination);
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, [route]);
 
-  if (!invite) return null;
+  return invite;
+}
 
+export interface MeetingQrLink {
+  url: string;
+  label: string;
+}
+
+export function MeetingInvite({ link, inline = false }: { link: MeetingQrLink; inline?: boolean }) {
   return (
-    <aside className="host-meeting-invite" aria-label="Convite do encontro">
-      {!hidden && (
-        <button type="button" className="host-meeting-invite-preview" onClick={() => dialog.current?.showModal()}>
-          <QRCodeSVG value={invite} size={80} level="M" marginSize={4} aria-hidden="true" />
-          Ampliar QR do encontro
-        </button>
-      )}
-      <button type="button" onClick={() => setHidden(!hidden)}>
-        {hidden ? 'Mostrar QR do encontro' : 'Ocultar QR'}
-      </button>
-
-      <dialog ref={dialog} className="host-meeting-invite-dialog" aria-labelledby="host-meeting-invite-title"
-        onKeyDown={(event) => event.stopPropagation()}>
-        <header>
-          <h2 id="host-meeting-invite-title">Convite do encontro</h2>
-          <button type="button" autoFocus onClick={() => dialog.current?.close()}>Voltar ao canto</button>
-        </header>
-        <div className="host-meeting-invite-code">
-          <QRCodeSVG value={invite} size={512} level="M" marginSize={4} aria-hidden="true" />
-          <a href={invite} target="_blank" rel="noreferrer">Abrir link do convite</a>
-        </div>
-      </dialog>
+    <aside className={`host-meeting-invite${inline ? ' host-meeting-invite-inline' : ''}`} aria-label={link.label}>
+      <a className="host-meeting-invite-preview" href={link.url} target="_blank" rel="noreferrer" aria-label={link.label}>
+        <QRCodeSVG value={link.url} size={128} level="M" marginSize={4} aria-hidden="true" />
+      </a>
     </aside>
   );
 }

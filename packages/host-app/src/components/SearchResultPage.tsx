@@ -7,6 +7,7 @@ import { AddonControlPanel } from './AddonControlPanel';
 import { ArtistRelations } from './ArtistRelations';
 import { ChartPopularity } from './ChartPopularity';
 import { FavoriteButton } from './FavoriteButton';
+import { MeetingInvite, type MeetingQrLink } from './MeetingInvite';
 import { ReadingMediaLinks } from './ReadingMediaLinks';
 import { RenderedHtmlView } from './RenderedHtmlView';
 import { renderedHtml } from '../tab-view';
@@ -41,6 +42,7 @@ interface SearchResultPageProps {
   backRoute?: string;
   backLabel?: string;
   rankingDetails?: ReactNode;
+  meetingQr?: MeetingQrLink;
   versionRoute?: (url: string) => string;
   onBackToResults?: () => void;
   fromFavorites?: boolean;
@@ -123,7 +125,7 @@ function navigateChartVersion(route: string, keepVersionsOpen: boolean) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, rankingDetails, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, onReadingTranspose, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
+export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, rankingDetails, meetingQr, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, onReadingTranspose, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
   const [details, setDetails] = useState<SearchResultDetails | null>(null);
   const [originalText, setOriginalText] = useState<string | null | undefined>(undefined);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
@@ -518,6 +520,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const showReadingStatus = Boolean(readingStatusTarget && renderedView);
   const favoriteButton = contentUrl ? <FavoriteButton key={contentUrl} url={contentUrl} title={renderedTitle} icon={showReadingStatus ? 'heart' : 'star'} /> : null;
 
+  const showReadingHeader = !loading && !error && showReadingStatus;
   const showBackInSidebar = !sidebarExpanded && !loading && !error && Boolean(renderedView);
   const backLink = (
     <a
@@ -562,7 +565,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
       lang={language}
       dir={direction}
     >
-      {readingStatusTarget && !loading && !error && showReadingStatus && createPortal(
+      {readingStatusTarget && showReadingHeader && createPortal(
         <div className="host-reading-status" aria-label="Reading settings">
           <div className="host-reading-status-identity">
             {artistPortrait}
@@ -586,11 +589,13 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
                 <output key={responseKey} className="host-reading-status-value" aria-label="Key">{responseKey}</output>
               </span>}
             </div>
+            {meetingQr && <MeetingInvite link={meetingQr} inline />}
             {favoriteButton}
           </div>
         </div>, readingStatusTarget,
       )}
       {!showBackInSidebar && backLink}
+      {meetingQr && !showReadingHeader && <MeetingInvite link={meetingQr} inline />}
 
       {!loading && !renderedView && rankingDetails}
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchFeaturedMeeting, normalizeRepertorioOrigin, readRepertorioOrigin } from './repertorio-integration';
+import { fetchFeaturedMeeting, fetchMeetingFromInvite, normalizeRepertorioOrigin, readRepertorioOrigin } from './repertorio-integration';
 
 const origin = 'https://repertorio.example.org';
 
@@ -54,6 +54,21 @@ describe('Repertório integration', () => {
       items: [{ position: 1, title: 'Andar com Fé', points: 20 }],
     });
     expect(String(fetchMock.mock.calls[1][0])).toContain('limit=10');
+  });
+
+  it('opens the local meeting from its invite independently of the featured meeting', async () => {
+    const local = 'http://localhost:5290';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ meeting: {
+        id: 'local-meeting', name: 'Encontro local',
+        rankingUrl: `${local}/r/read-code`,
+        rankingApiUrl: `${local}/api/v1/integration/rankings/read-code`,
+      } }))
+      .mockResolvedValueOnce(Response.json({ items: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchMeetingFromInvite(`${local}/e/invite-code`)).resolves.toMatchObject({ id: 'local-meeting' });
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${local}/api/v1/integration/meetings/invite-code`);
   });
 
   it('rejects links that leave the configured instance', async () => {
