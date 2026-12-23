@@ -123,7 +123,8 @@ rawText ──parseTab──► ParsedTab ──transposeParsedTab──► Pars
 The parse is column-based, exactly like the source: every token carries
 `startColumn` and `endColumn`, and a chord is drawn above the lyric line with
 `position: relative` plus a negative right margin, not by rewriting the text.
-The current parser reports `parserVersion` `2.2.12` and keeps `astVersion` at `2.2.2`.
+The current parser reports `parserVersion` `2.2.13` and keeps `astVersion` at `2.2.2`.
+Lyrics retain single and repeated hyphens between letters, including syllable extensions such as `En---------contrei`.
 A line containing only a parenthesized chord group can accompany the lyric
 below it. The parentheses are decorations, and the chords keep their columns.
 Standalone `|` markers divide chord rows into measures, including instrumental

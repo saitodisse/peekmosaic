@@ -18,7 +18,7 @@ import type {
   ParsedTabToken,
 } from "./types";
 
-export const TAB_RENDERER_PARSER_VERSION = "2.2.12";
+export const TAB_RENDERER_PARSER_VERSION = "2.2.13";
 export const TAB_RENDERER_AST_VERSION = "2.2.2";
 
 const SECTION_LABEL_RE = /^\s*\[([^\]]+)\](.*)$/;
@@ -43,7 +43,7 @@ function lyricTokenLooksLikeInvalidChord(text: string): boolean {
 
   return (
     /[0-9/()+#°º]/.test(suffix) ||
-    /(?<!\p{L})-|-(?!\p{L})/u.test(suffix) ||
+    suffix.replace(/(\p{L})-+(?=\p{L})/gu, "$1").includes("-") ||
     /^(?:m|M|maj|min|dim|aug|sus|add)(?![a-z])/i.test(suffix)
   );
 }

@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.39.1] - 2026-12-23
+
+### Fixed
+
+- Preserve lyrics with repeated hyphens between syllables in both chart layouts. Fixed release 1.29.1 includes Viewer 1.4.8 and Editor 1.1.9 with parser 2.2.13.
+
 ## [1.39.0] - 2026-12-14
 
 ### Added

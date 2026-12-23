@@ -52,19 +52,23 @@ describe('renderChart', () => {
     expect(html).not.toContain('dia de sol');
   });
 
-  it.each(['e', 'o'] as const)('keeps a hyphenated word in the lyric in layout %s', (viewMode) => {
-    const lyrics = 'Diz-lhe   numa prece Que ela regresse';
-    const text = ['Dm7  Dm/C  E/B  E7  Am7            Bb6(9)', `\u200b${lyrics}`].join('\n');
-    const rendered = renderChart({ text, clipboardSource: text, settings: { viewMode } });
+  it.each([
+    ['Dm7  Dm/C  E/B  E7  Am7            Bb6(9)', 'Diz-lhe   numa prece Que ela regresse'],
+    ['Am7  D7(13-)  G7M     G6       G#m7(5-)', 'En---------contrei    em você'],
+  ])('keeps hyphenated lyrics under %s', (chords, lyrics) => {
+    for (const viewMode of ['e', 'o'] as const) {
+      const text = [chords, `\u200b${lyrics}`].join('\n');
+      const rendered = renderChart({ text, clipboardSource: text, settings: { viewMode } });
 
-    const renderedLyrics = rendered.html
-      .replace(/<span style="font-weight:bold[^"]*">[^<]*<\/span>/g, '')
-      .replace(/<[^>]+>/g, '');
-    expect(renderedLyrics).toContain(lyrics);
-    expect(rendered.clipboard!.diagnostics().parsed).toMatchObject({
-      diagnostics: [],
-      sections: [{ lines: [{ kind: 'chords' }, { kind: 'lyrics', text: lyrics }] }],
-    });
+      const renderedLyrics = rendered.html
+        .replace(/<span style="font-weight:bold[^"]*">[^<]*<\/span>/g, '')
+        .replace(/<[^>]+>/g, '');
+      expect(renderedLyrics).toContain(lyrics);
+      expect(rendered.clipboard!.diagnostics().parsed).toMatchObject({
+        diagnostics: [],
+        sections: [{ lines: [{ kind: 'chords' }, { kind: 'lyrics', text: lyrics }] }],
+      });
+    }
   });
 
   it('exports the current chord text and the stages used to produce the HTML', () => {
@@ -281,7 +285,7 @@ describe('renderChart', () => {
     expect(rendered.html).toContain('D');
     expect(rendered.playedChords).toEqual(['G', 'D']);
     expect(rendered.sections).toBe(1);
-    expect(rendered.parserVersion).toBe('2.2.12');
+    expect(rendered.parserVersion).toBe('2.2.13');
   });
 
   it('applies the style controls to the rendered markup', () => {
