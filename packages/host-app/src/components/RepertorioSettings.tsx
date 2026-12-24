@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { disconnectRepertorio, localRepertorioOrigin, readRepertorioToken, saveRepertorioOrigin } from '../repertorio-integration';
+import { disconnectRepertorio, localRepertorioOrigin, readRepertorioToken, connectRepertorio } from '../repertorio-integration';
 import type { FeaturedMeeting } from '../repertorio-integration';
 
 export function RepertorioSettings({
@@ -14,7 +14,7 @@ export function RepertorioSettings({
 }: {
   origin: string;
   backupStatus: string;
-  status: 'idle' | 'connected' | 'unavailable';
+  status: 'idle' | 'connected' | 'unavailable' | 'invalid';
   featuredMeeting: FeaturedMeeting | null;
   showMeetingQr: boolean;
   onShowMeetingQrChange: (enabled: boolean) => void;
@@ -75,18 +75,26 @@ export function RepertorioSettings({
     setToken(readRepertorioToken(origin));
   }, [origin]);
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  const [checking, setChecking] = useState(false);
+  const [warning, setWarning] = useState('');
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    setWarning('');
+    setChecking(true);
     try {
-      onSaved(saveRepertorioOrigin(localOrigin ?? value, token.trim()));
+      onSaved(await connectRepertorio(localOrigin ?? value, token.trim()));
       setToken(token.trim());
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o endereço.');
+      setWarning(saveError instanceof TypeError || saveError instanceof DOMException
+        ? 'Não foi possível validar o token. Confira o endereço e a conexão e tente novamente.'
+        : saveError instanceof Error ? saveError.message : 'Falha ao conectar.');
+    } finally {
+      setChecking(false);
     }
   }
 
   function clear() {
+    setWarning('');
     disconnectRepertorio();
     setRemote(false);
     setToken('');
@@ -105,11 +113,11 @@ export function RepertorioSettings({
         <input type="checkbox" checked={showMeetingQr} onChange={(event) => onShowMeetingQrChange(event.currentTarget.checked)} />
         {' '}Exibir sempre o QR Code do encontro
       </label>
-      <form onSubmit={save}>
+      <form onSubmit={save} onChange={() => setWarning('')} onInvalid={() => setWarning('Preencha o endereço e o token para conectar.')}>
         {localOrigin ? <p>Instância local em <a href={localOrigin}>{localOrigin}</a>.</p> :
         <label className="host-repertorio-field">
           <span>Endereço da instância</span>
-          <input type="url" required value={value} placeholder="https://meu-repertorio.vercel.app"
+          <input disabled={checking} type="url" required value={value} placeholder="https://meu-repertorio.vercel.app"
             onChange={(event) => {
               const next = event.currentTarget.value;
               setValue(next);
@@ -118,14 +126,25 @@ export function RepertorioSettings({
         </label>}
         <label className="host-repertorio-field">
           <span>Token da instância</span>
-          <input required type="password" autoComplete="off" value={token}
+          <input disabled={checking} required type="password" autoComplete="off" value={token}
             onChange={(event) => setToken(event.currentTarget.value)} />
         </label>
         <div className="host-repertorio-actions">
-          <button type="submit">Conectar e sincronizar</button>
-          {origin && <button type="button" className="host-repertorio-clear" onClick={clear}>Desconectar</button>}
+          <button disabled={checking} type="submit">Conectar e sincronizar</button>
+          {origin && <button disabled={checking} type="button" className="host-repertorio-clear" onClick={clear}>Desconectar</button>}
         </div>
       </form>
+      {checking ? <p role="status">Validando token…</p>
+        : warning ? <p role="alert" className="host-repertorio-error">{warning} Alterações não salvas.</p>
+        : token !== readRepertorioToken(origin) || value !== origin ? <p role="status">Conecte para validar e salvar as alterações.</p>
+        : !token ? <p role="status">Informe o token para conectar este navegador.</p>
+        : status === 'invalid' ? <p role="alert" className="host-repertorio-error">Token inválido ou sem permissão. Atualize o token e conecte novamente.</p>
+        : <p className="host-repertorio-status" role="status">
+          {status === 'connected' ? 'Token válido. Conectado ao Repertório.'
+            : status === 'unavailable' ? 'Não foi possível carregar o encontro. Confira a conexão.'
+              : 'Verificando conexão…'}
+        </p>}
+      {backupStatus && <p role="status">{backupStatus}</p>}
       <h3>Baixar backup</h3>
       <p>O arquivo contém dados pessoais e não tem senha. Guarde-o em local seguro.</p>
       <label>Origem do backup{' '}
@@ -157,12 +176,6 @@ export function RepertorioSettings({
       {busy && <p role="status">Processando backup…</p>}
       {result && <p role="status">{result}</p>}
       {error && <p role="alert" className="host-repertorio-error">{error}</p>}
-      <p className="host-repertorio-status" role="status">
-        {status === 'connected' ? 'Conectado. O encontro em destaque é atualizado automaticamente.'
-          : status === 'unavailable' ? 'Confira o token e o endereço da instância. O PeekMosaic continua funcionando.'
-            : origin ? 'Informe o token para conectar este navegador.' : 'Nenhuma instância conectada.'}
-      </p>
-      {backupStatus && <p role="status">{backupStatus}</p>}
       {featuredMeeting && <div className="host-repertorio-preview">
         <div>
           <strong>{featuredMeeting.name}</strong>

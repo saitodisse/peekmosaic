@@ -88,9 +88,25 @@ export function integrationOptions(origin: string, signal?: AbortSignal): Reques
   };
 }
 
-export function saveRepertorioOrigin(value: string, token: string): string {
+function checkedOrigin(value: string, token: string): string {
   const origin = normalizeRepertorioOrigin(value);
-  if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error('Confira o formato do token.');
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error('Token inválido. Confira se você copiou o token completo.');
+  return origin;
+}
+
+export class InvalidTokenError extends Error {}
+
+export async function connectRepertorio(value: string, token: string) {
+  const origin = checkedOrigin(value, token);
+  await requestMeeting(origin, '/api/v1/integration/featured-meeting', {
+    cache: 'no-store', credentials: 'omit', redirect: 'error',
+    signal: AbortSignal.timeout(12000), headers: { Authorization: `Bearer ${token}` },
+  });
+  return saveRepertorioOrigin(origin, token);
+}
+
+export function saveRepertorioOrigin(value: string, token: string): string {
+  const origin = checkedOrigin(value, token);
   if (origin !== readRepertorioOrigin()) {
     window.localStorage.removeItem(INVITE_KEY);
     window.localStorage.removeItem(RANKING_KEY);
@@ -113,15 +129,9 @@ export function fetchMeetingFromInvite(invite: string, signal?: AbortSignal): Pr
 
 async function fetchMeeting(origin: string, path: string, signal?: AbortSignal): Promise<FeaturedMeeting | null> {
   const base = normalizeRepertorioOrigin(origin);
-  const response = await fetch(new URL(path, base), integrationOptions(base, signal));
-  if (!response.ok) throw new Error(`A instância respondeu com ${response.status}.`);
-  const payload: unknown = await response.json();
-  if (!payload || typeof payload !== 'object' || !('meeting' in payload)) {
-    throw new Error('A resposta da instância não é válida.');
-  }
-  const meeting = payload.meeting;
-  if (meeting === null) return null;
-  if (!meeting || typeof meeting !== 'object') throw new Error('A resposta da instância não é válida.');
+  const meeting = await requestMeeting(base, path, integrationOptions(base, signal));
+  if (!meeting) return null;
+
   const candidate = meeting as Record<string, unknown>;
   if (typeof candidate.id !== 'string' || typeof candidate.name !== 'string'
     || typeof candidate.rankingUrl !== 'string' || typeof candidate.rankingApiUrl !== 'string') {
@@ -223,4 +233,20 @@ export function lastRankingLink(origin: string) {
     }
   } catch { /* No saved ranking for this connection. */ }
   return undefined;
+}
+
+async function requestMeeting(base: string, path: string, options: RequestInit) {
+  const response = await fetch(new URL(path, base), options);
+  if (response.status === 401 || response.status === 403) {
+    throw new InvalidTokenError('Token inválido ou sem permissão. Confira o token e tente novamente.');
+  }
+  if (!response.ok) throw new Error(`A instância respondeu com ${response.status}.`);
+  const payload: unknown = await response.json();
+  if (!payload || typeof payload !== 'object' || !('meeting' in payload)) {
+    throw new Error('A resposta da instância não é válida.');
+  }
+  const meeting = payload.meeting;
+  if (meeting === null) return null;
+  if (!meeting || typeof meeting !== 'object') throw new Error('A resposta da instância não é válida.');
+  return meeting;
 }

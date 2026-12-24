@@ -14,7 +14,7 @@ import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
 import { MeetingInvite, useMeetingInvite } from './components/MeetingInvite';
-import { lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, fetchMeetingFromInvite, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
+import { InvalidTokenError, lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, fetchMeetingFromInvite, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
@@ -185,7 +185,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     try { localStorage.setItem('peekmosaic:meeting-qr', enabled ? 'on' : 'off'); markChange('peekmosaic:meeting-qr'); } catch { /* Apply for this session. */ }
   };
   const [featuredMeeting, setFeaturedMeeting] = useState<FeaturedMeeting | null>(null);
-  const [repertorioStatus, setRepertorioStatus] = useState<'idle' | 'connected' | 'unavailable'>('idle');
+  const [repertorioStatus, setRepertorioStatus] = useState<'idle' | 'connected' | 'unavailable' | 'invalid'>('idle');
   const brandAudioWriteRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
     let active = true;
@@ -224,10 +224,10 @@ export function App({ importAddonModule }: AppProps = {}) {
           setFeaturedMeeting(meeting);
           setRepertorioStatus('connected');
         }
-      } catch {
+      } catch (cause) {
         if (!stopped && !controller.signal.aborted) {
           setFeaturedMeeting(null);
-          setRepertorioStatus('unavailable');
+          setRepertorioStatus(cause instanceof InvalidTokenError ? 'invalid' : 'unavailable');
         }
       } finally {
         if (currentRequest === controller) currentRequest = undefined;
@@ -1400,7 +1400,7 @@ export function App({ importAddonModule }: AppProps = {}) {
               onArtistSearch: (artist) => runSearch(artist, artist),
             }} />
             : <section className="host-meeting-page">
-              <p role="status">{repertorioStatus === 'unavailable' ? 'Não foi possível carregar o encontro.'
+              <p role="status">{repertorioStatus === 'invalid' ? 'Confira o token nas configurações.' : repertorioStatus === 'unavailable' ? 'Não foi possível carregar o encontro.'
                 : repertorioOrigin && repertorioStatus === 'idle' ? 'Carregando encontro…' : 'Nenhum encontro em destaque.'}</p>
               {repertorioStatus === "unavailable" && lastRankingLink(repertorioOrigin) && (
                 <a href={lastRankingLink(repertorioOrigin)} target="_blank" rel="noreferrer">Abrir último ranking salvo</a>
