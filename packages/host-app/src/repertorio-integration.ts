@@ -54,8 +54,29 @@ export function readRepertorioOrigin(): string {
   }
 }
 
-export function saveRepertorioOrigin(value: string): string {
+const TOKEN_KEY = 'peekmosaic:repertorio-token:v1';
+
+export function disconnectRepertorio() {
+  window.sessionStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(REPERTORIO_ORIGIN_KEY);
+}
+
+export function integrationOptions(origin: string, signal?: AbortSignal): RequestInit {
+  let token = '';
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(TOKEN_KEY) ?? 'null');
+    if (saved?.origin === origin && origin === readRepertorioOrigin()) token = saved.token;
+  } catch { /* Storage can be unavailable. */ }
+  return {
+    cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  };
+}
+
+export function saveRepertorioOrigin(value: string, token: string): string {
   const origin = normalizeRepertorioOrigin(value);
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error('Confira o formato do token.');
+  window.sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ origin, token }));
   window.localStorage.setItem(REPERTORIO_ORIGIN_KEY, origin);
   return origin;
 }
@@ -72,9 +93,7 @@ export function fetchMeetingFromInvite(invite: string, signal?: AbortSignal): Pr
 
 async function fetchMeeting(origin: string, path: string, signal?: AbortSignal): Promise<FeaturedMeeting | null> {
   const base = normalizeRepertorioOrigin(origin);
-  const response = await fetch(new URL(path, base), {
-    cache: 'no-store', signal,
-  });
+  const response = await fetch(new URL(path, base), integrationOptions(base, signal));
   if (!response.ok) throw new Error(`A instância respondeu com ${response.status}.`);
   const payload: unknown = await response.json();
   if (!payload || typeof payload !== 'object' || !('meeting' in payload)) {
@@ -102,7 +121,7 @@ async function fetchRankingPage(url: string, limit: number, cursor: string | nul
   const rankingQuery = new URL(url);
   rankingQuery.searchParams.set('limit', String(limit));
   if (cursor) rankingQuery.searchParams.set('cursor', cursor);
-  const rankingResponse = await fetch(rankingQuery, { cache: 'no-store', signal });
+  const rankingResponse = await fetch(rankingQuery, integrationOptions(rankingQuery.origin, signal));
   if (rankingResponse.status === 409) throw new RankingChangedError();
   if (!rankingResponse.ok) throw new Error(`O ranking respondeu com ${rankingResponse.status}.`);
   const rankingPayload: unknown = await rankingResponse.json();

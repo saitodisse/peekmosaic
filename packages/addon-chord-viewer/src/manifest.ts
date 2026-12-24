@@ -11,7 +11,7 @@ import { TAB_ACTIONS, TAB_FIELDS } from './tab-definition';
  */
 
 /** Default origin of the demo catalogue, declared for transparency. */
-export const DEFAULT_CATALOG_ORIGIN = 'https://addons-poc-release-1-29-1.vercel.app/chord-catalog';
+export const DEFAULT_CATALOG_ORIGIN = 'https://addons-poc-release-1-30-0.vercel.app/chord-catalog';
 
 const text = (description: string, classification = 'public') => ({ type: 'string', description, classification });
 const whole = (description: string, classification = 'public') => ({ type: 'integer', description, classification });

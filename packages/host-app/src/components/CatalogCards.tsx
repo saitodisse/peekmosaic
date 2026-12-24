@@ -27,7 +27,7 @@ interface CatalogCardProps extends ComponentProps<'li'> {
 
 export function CatalogCards({ children }: { children: ReactNode }) {
   return (
-    <ul className="host-catalog-grid" style={{ '--host-catalog-rows': Math.ceil(Children.count(children) / 2) } as CSSProperties}>
+    <ul className="host-catalog-grid" style={{ '--song-count': Children.count(children), '--host-catalog-rows': Math.ceil(Children.count(children) / 2) } as CSSProperties}>
       {children}
     </ul>
   );

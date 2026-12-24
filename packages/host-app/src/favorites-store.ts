@@ -1,3 +1,4 @@
+import { markChange } from './backup-changes';
 import { peekMosaicManifestUrl, previousPublishedResourceBases } from './local-manifest-suggestions';
 
 const DATABASE = 'addons:state:host:favorites:v1';
@@ -65,4 +66,23 @@ export async function setFavorite(url: string, title: string, favorite: boolean)
   } else {
     await accessFavorites('readwrite', (store) => store.delete(url));
   }
+  markChange('favorite:' + url);
+}
+
+export async function restoreFavorite(url: string, previous: string | null, value: string | null) {
+  const favorite: FavoriteChart | null = value === null ? null : JSON.parse(value);
+  if (value !== null && (!favorite || favorite.url !== url || typeof favorite.title !== 'string'
+    || !Number.isSafeInteger(favorite.createdAt) || !/^https?:\/\//.test(url))) throw new Error('Favorito inválido.');
+  let applied = false;
+  await accessFavorites('readwrite', store => {
+    const request = store.get(url);
+    request.onsuccess = () => {
+      if ((JSON.stringify(request.result) ?? null) !== previous) return;
+      if (favorite) store.put(favorite);
+      else store.delete(url);
+      applied = true;
+    };
+    return request;
+  });
+  return applied;
 }

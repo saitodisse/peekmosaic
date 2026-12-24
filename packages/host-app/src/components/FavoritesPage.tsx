@@ -89,12 +89,17 @@ export function FavoritesPage({ viewProvider, results, fetchResource, ready, onA
 
   useEffect(() => {
     let active = true;
-    void listFavorites().then((saved) => {
+    const refresh = () => void listFavorites().then((saved) => {
       if (active) setFavorites(saved);
     }, () => {
       if (active) setReadFailed(true);
     });
-    return () => { active = false; };
+    refresh();
+    window.addEventListener('peekmosaic:backup-restored', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('peekmosaic:backup-restored', refresh);
+    };
   }, []);
 
   return (

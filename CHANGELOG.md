@@ -4,6 +4,11 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.40.0] - 2026-12-24
+
+- Adds authenticated sync and personal backup downloads in JSON and ZIP from local storage or the server.
+- Publishes release 1.30.0 with Catalogue 1.12.0 and Storage 1.1.0 change notifications. Updates catalogue cards and table layout.
+
 ## [1.39.1] - 2026-12-23
 
 ### Fixed

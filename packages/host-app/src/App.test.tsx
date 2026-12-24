@@ -369,6 +369,9 @@ describe('App add-on bootstrap', () => {
           ...(['Lua', 'Zulu'].includes(name) ? { image: 'https://fixtures.test/cover.jpg' } : {}) },
       ],
     });
+    const browse = vi.spyOn(search, 'browsePage').mockResolvedValue({
+      page: 1, collection: { results: ['Lua', 'Zulu', 'Sol'].map(row), errors: [], providerCount: 1, pagination: {} },
+    });
     vi.spyOn(search, 'searchPage').mockImplementation(async (_addons, _disabled, _query, page) => ({
       page: page!, collection: {
         results: (page === 1 ? ['Zulu', 'Vento', 'Sol', 'Mar', 'Lua'] : ['Água']).map(row),
@@ -488,13 +491,17 @@ describe('App add-on bootstrap', () => {
           .find((button) => button.textContent === category)!.click();
         await new Promise((resolve) => setTimeout(resolve, 80));
       });
-      expect(window.location.hash).toBe('#/');
-      expect(new URLSearchParams(window.location.search).get('categories')).toBe(category);
-      expect(container.querySelector('.host-artist-songs-title')?.textContent).toBe(category);
-      expect(filter.querySelector('summary')?.textContent).toBe(`Categorias: ${category}`);
+      expect(window.location.pathname + window.location.search + window.location.hash).toBe(`/?categories=${category}`);
+      expect(container.querySelector('.host-artist-hero')).toBeNull();
+      expect(titles()).toEqual(category === 'MPB' ? ['Lua'] : ['Zulu']);
+      expect(container.querySelector('.host-catalog-category-filter summary')?.textContent).toBe(`Categorias: ${category}`);
+      await act(async () => {
+        window.history.back();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
     };
     await clickCategory('tbody .host-catalog-category button', 'Samba');
-    expect(titles()).toEqual(['Zulu']);
+    expect(titles()).toEqual(['Lua', 'Zulu']);
     filter.open = false;
     const clearCategories = container.querySelector<HTMLButtonElement>('.host-catalog-clear-categories')!;
     expect(clearCategories.textContent).toBe('Limpar categorias');
@@ -512,11 +519,8 @@ describe('App add-on bootstrap', () => {
       [...container.querySelectorAll('button')].find((button) => button.textContent === 'Cards')!.click();
     });
     await clickCategory('.host-catalog-card .host-catalog-category button', 'MPB');
-    expect(titles()).toEqual(['Lua']);
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('button[aria-label="Ver músicas de Skank"]')!.click();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
+    browse.mockRestore();
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
     expect(new URLSearchParams(window.location.search).get('categories')).toBeNull();
     expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
 

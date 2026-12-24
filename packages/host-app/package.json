@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@addons-poc/protocol": "1.0.0",
+    "fflate": "0.8.3",
     "json-highlighter": "1.5.0",
     "nuqs": "2.10.1",
     "qrcode.react": "4.2.0",

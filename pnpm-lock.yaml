@@ -116,6 +116,9 @@ importers:
       '@addons-poc/protocol':
         specifier: 1.0.0
         version: 1.0.0
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       json-highlighter:
         specifier: 1.5.0
         version: 1.5.0(react@19.2.8)

@@ -214,3 +214,15 @@ explained in the documentation.
 ## License
 
 MIT.
+
+## Backup pessoal no Repertório do Encontro
+
+Em Configurações, informe o endereço HTTPS de uma instância de confiança e o token fornecido pelo responsável. Use **Conectar e sincronizar**. O endereço permanece salvo. O token fica no sessionStorage da aba e é removido ao desconectar. Ao abrir uma nova sessão ou renovar o token no servidor, conecte novamente. Use apenas extensões e add-ons confiáveis no mesmo navegador.
+
+Todos os dispositivos ligados à mesma instância compartilham uma coleção. A sincronização ocorre ao conectar, após mudanças, ao voltar à aba ou à rede e a cada 30 segundos enquanto a aba está visível. Confira o estado do backup antes de fechar a aba ou limpar o navegador. Reabra a página para recarregar preferências que já estavam em uso.
+
+Entram as edições com texto e checksum originais do rascunho, favoritos por URL de versão, tom e preferências por cifra, configurações do leitor, layout, ordenação, paginação, preferências do encontro, marcações de músicas desconhecidas e o áudio do logo com sua sequência de olhos. O catálogo original deve estar disponível no outro dispositivo. Ficam de fora os catálogos importados, dados derivados, caches, instalações de add-ons, endereços de importação que podem conter segredos, certificados, credenciais e dados temporários de sessão.
+
+Cada registro conserva a alteração mais recente. Empates e preferências antigas sem data favorecem o servidor. Exclusões sincronizadas também têm data. Mantenha os relógios dos dispositivos ajustados. A cópia representa o estado atual e não mantém histórico de revisões.
+
+Em **Baixar backup**, escolha este dispositivo ou o servidor autenticado. O ZIP contém o mesmo JSON com registros por chave e partes de áudio em Base64. A cópia local funciona sem conexão. Guarde o arquivo em local seguro, pois ele não tem senha.

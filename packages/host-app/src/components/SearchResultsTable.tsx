@@ -1,3 +1,4 @@
+import { markChange } from '../backup-changes';
 import { useEffect, useRef, useState } from 'react';
 import { truncateDescription } from '../search';
 import type { SearchOrderOption, SearchProviderError, SearchResultRow } from '../search';
@@ -28,6 +29,7 @@ interface SearchResultsTableProps {
   onAlbumChange: (album: string) => void;
   categories: readonly string[];
   selectedCategories: readonly string[];
+  onCategoryClick: (category: string) => void;
   onCategoriesChange: (categories: string[]) => void;
   /** True while the table lists the catalogues instead of a search term. */
   browsing?: boolean;
@@ -55,7 +57,7 @@ interface SearchResultsTableProps {
   focusResultUrl?: string | null;
   onResultFocused?: () => void;
 }
-export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, categories, selectedCategories, onCategoriesChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
+export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, categories, selectedCategories, onCategoryClick, onCategoriesChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
   const [layout, setLayout] = useState(readLayout);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const catalogueRef = useRef<HTMLElement>(null);
@@ -63,7 +65,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
   const chooseLayout = (next: CatalogueLayout) => {
     setLayout(next);
     try {
-      localStorage.setItem(LAYOUT_STORAGE_KEY, next);
+      localStorage.setItem(LAYOUT_STORAGE_KEY, next); markChange(LAYOUT_STORAGE_KEY);
     } catch {
       // The current view still works when storage is blocked.
     }
@@ -72,8 +74,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     if (node) resultRowsRef.current.set(index, node);
     else resultRowsRef.current.delete(index);
   };
-  const pendingFocusRef = useRef<{ page: number; edge: 'first' | 'last'; sawLoading: boolean } | null>(null);
-  const firstRowOnPageChangeRef = useRef<{ page: number; results: SearchResultRow[] } | null>(null);
+  const pendingFocusRef = useRef<{ page: number; edge: 'first' | 'last' } | null>(null);
   const proposedFields = results[0]?.displayFields;
   const displayFields = proposedFields && proposedFields.length >= 3 && results.every((result) => result.displayFields?.length === proposedFields.length
     && result.displayFields.every((field, index) => field.id === proposedFields[index]?.id && field.label === proposedFields[index]?.label))
@@ -96,26 +97,12 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     : undefined;
 
   useEffect(() => {
-    const first = firstRowOnPageChangeRef.current;
-    const firstRow = resultRowsRef.current.get(0);
-    if (first && firstRow && !loading && page !== first.page && results !== first.results) {
-      firstRow.focus();
-      firstRowOnPageChangeRef.current = null;
-    }
-  }, [loading, page, results]);
-
-  useEffect(() => {
     const pending = pendingFocusRef.current;
-    if (!pending || page !== pending.page) return;
-    if (loading) {
-      pending.sawLoading = true;
-      return;
-    }
-    if (!pending.sawLoading) return;
+    if (!pending || loading || page === pending.page || !results.length) return;
     const index = pending.edge === 'first' ? 0 : results.length - 1;
-    if (index >= 0) resultRowsRef.current.get(index)?.focus();
+    resultRowsRef.current.get(index)?.focus();
     pendingFocusRef.current = null;
-  }, [loading, page, results.length]);
+  }, [loading, page, results]);
 
   useEffect(() => {
     if (!focusResultUrl || loading) return;
@@ -158,24 +145,16 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
 
       const activeCard = layout === 'cards' ? activeRow : undefined;
       const horizontalArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
-      if (activeCard && (horizontalArrow || verticalArrow)) {
+      if (activeCard && horizontalArrow) {
         event.preventDefault();
         if (loading) return;
-        if (verticalArrow) {
-          // Cards follow catalogue order down each column, then into the next column.
-          const step = event.key === 'ArrowDown' ? 1 : -1;
-          resultRowsRef.current.get(activeRowIndex + step)?.focus();
-          return;
-        }
         // Match the visible grid so keyboard movement also follows a responsive reflow.
         const direction = event.key === 'ArrowLeft' ? -1 : 1;
         let neighbor: HTMLElement | undefined;
         let nearestDistance = Infinity;
-        let outerColumn = true;
         for (const card of resultRowsRef.current.values()) {
           const distance = (card.offsetLeft - activeCard.offsetLeft) * direction;
           if (distance <= 0) continue;
-          outerColumn = false;
           if (card.offsetTop === activeCard.offsetTop && distance < nearestDistance) {
             neighbor = card;
             nearestDistance = distance;
@@ -185,7 +164,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
           neighbor.focus();
           return;
         }
-        if (!outerColumn || (direction < 0 ? !canGoPrevious : !canGoNext)) return;
+        if (direction < 0 ? !canGoPrevious : !canGoNext) return;
       }
 
       if (event.key === 'Enter' && Number.isInteger(activeRowIndex) && activeRowIndex >= 0) {
@@ -204,12 +183,11 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
         const staysOnPage = (['ArrowLeft', 'PageUp', 'Home'].includes(event.key) && page === 1)
           || (['ArrowRight', 'PageDown', 'End'].includes(event.key) && !canGoNext);
         if (staysOnPage) {
-          firstRowOnPageChangeRef.current = null;
+          pendingFocusRef.current = null;
           resultRowsRef.current.get(0)?.focus();
           return;
         }
-        pendingFocusRef.current = null;
-        firstRowOnPageChangeRef.current = { page, results };
+        pendingFocusRef.current = { page, edge: 'first' };
         if (event.key === 'End') { onLastPage(); return; }
         const destination = event.key === 'Home' ? 1
           : page + ({ ArrowLeft: -1, ArrowRight: 1, PageUp: -5, PageDown: 5 }[event.key] ?? 0);
@@ -230,10 +208,10 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
       }
 
       if (direction > 0 && canGoNext) {
-        pendingFocusRef.current = { page: page + 1, edge: 'first', sawLoading: false };
+        pendingFocusRef.current = { page, edge: 'first' };
         onNextPage();
       } else if (direction < 0 && canGoPrevious) {
-        pendingFocusRef.current = { page: page - 1, edge: 'last', sawLoading: false };
+        pendingFocusRef.current = { page, edge: 'last' };
         onPreviousPage();
       }
     };
@@ -257,6 +235,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     const song = fieldFor(result, 'song');
     return <CatalogSong title={song?.value ?? result.name} href={href(catalogueResultRoute(result))} />;
   };
+  const unfilteredArtist = artistFilter && query === artistFilter && !selectedCategories.length && !albumFilter;
   const renderArtist = (result: SearchResultRow) => {
     const artist = fieldFor(result, 'artist')?.value;
     return artist && artist !== 'Unknown artist'
@@ -274,8 +253,8 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
     return <>
       {category && <div className="host-catalog-detail host-catalog-category">
         <button type="button" aria-label={`Filtrar apenas ${category}`} onClick={() => {
-          onCategoriesChange([category]);
-        (headingRef.current ?? catalogueRef.current)?.focus();
+          onCategoryClick(category);
+          window.requestAnimationFrame(() => (headingRef.current ?? catalogueRef.current)?.focus());
         }}>{category}</button>
       </div>}
       {album?.title && <div className="host-catalog-detail">
@@ -410,7 +389,8 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
           {results.map((result, index) => (
             <CatalogCard key={result.key} data-result-index={index} tabIndex={-1}
               ref={(node) => trackRow(index, node)} aria-label={`Abrir ${result.name}`} aria-keyshortcuts="Enter"
-              artwork={<CatalogArtwork result={result} />} song={renderTitle(result)} artist={renderArtist(result)}
+              artwork={<CatalogArtwork result={result} />} song={renderTitle(result)}
+              artist={unfilteredArtist && fieldFor(result, 'artist')?.value === artistFilter ? null : renderArtist(result)}
               details={<>
                 {renderSongDetails(result)}
                 {!displayFields && result.description && <div className="host-catalog-detail">{truncateDescription(result.description)}</div>}

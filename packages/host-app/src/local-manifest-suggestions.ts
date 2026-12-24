@@ -12,7 +12,7 @@ export function localManifestUrl(port: number): string {
   return `http://localhost:${port}/manifest.json`;
 }
 
-export const PUBLISHED_RELEASE_VERSIONS = ['1.15.0', '1.16.0', '1.16.1', '1.16.2', '1.17.0', '1.17.1', '1.17.2', '1.17.3', '1.18.0', '1.18.1', '1.19.0', '1.20.0', '1.21.0', '1.22.0', '1.23.0', '1.24.0', '1.25.0', '1.26.0', '1.27.0', '1.28.0', '1.29.0', '1.29.1'] as const;
+export const PUBLISHED_RELEASE_VERSIONS = ['1.15.0', '1.16.0', '1.16.1', '1.16.2', '1.17.0', '1.17.1', '1.17.2', '1.17.3', '1.18.0', '1.18.1', '1.19.0', '1.20.0', '1.21.0', '1.22.0', '1.23.0', '1.24.0', '1.25.0', '1.26.0', '1.27.0', '1.28.0', '1.29.0', '1.29.1', '1.30.0'] as const;
 
 // Publication dates in America/Sao_Paulo, verified against the fixed deployments.
 const PUBLISHED_RELEASE_DATES: Record<string, string> = {
@@ -38,6 +38,7 @@ const PUBLISHED_RELEASE_DATES: Record<string, string> = {
   '1.28.0': '2026-12-08',
   '1.29.0': '2026-12-12',
   '1.29.1': '2026-12-23',
+  '1.30.0': '2026-12-24',
 };
 
 export function publishedReleaseDate(manifestUrl: string): string | undefined {
@@ -55,6 +56,7 @@ const PEEKMOSAIC_RELEASES_ORIGIN = 'https://www.peekmosaic.com/addons';
 const PUBLISHED_ADDON_IDS = ['chord-catalog', 'chord-viewer', 'storage-local', 'chord-editor'] as const;
 const PUBLISHED_ADDON_ID_SET = new Set<string>(PUBLISHED_ADDON_IDS);
 const PUBLISHED_RELEASE_MANIFESTS = [
+  { version: '1.30.0', addonIds: PUBLISHED_ADDON_IDS },
   { version: '1.29.1', addonIds: ['chord-viewer', 'chord-editor'] },
   { version: '1.29.0', addonIds: ['chord-viewer', 'chord-editor'] },
   { version: '1.28.0', addonIds: ['chord-catalog', 'chord-viewer', 'chord-editor'] },

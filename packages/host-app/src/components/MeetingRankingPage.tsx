@@ -1,3 +1,4 @@
+import { markChange } from '../backup-changes';
 import type { ChartDraftLookup } from '../preferred-chart-version';
 import { collectMeetingLyrics } from '../meeting-lyrics';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react';
@@ -22,7 +23,7 @@ function readPreference(key: string): string | null {
 }
 
 function savePreference(key: string, value: string) {
-  try { localStorage.setItem(key, value); } catch { /* Keep the current session usable without storage. */ }
+  try { localStorage.setItem(key, value); if (!key.startsWith('peekmosaic:meeting-contributions:')) markChange(key); } catch { /* Keep the current session usable without storage. */ }
 }
 
 function readUnknownSongs(key: string): string[] {

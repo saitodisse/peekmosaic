@@ -118,6 +118,7 @@ function getSearchOrder() {
 function setSearchOrder(order) {
   if (order === '') localStorage.removeItem(SEARCH_ORDER_KEY);
   else if (SEARCH_ORDER_OPTIONS.some(({ id }) => id === order)) localStorage.setItem(SEARCH_ORDER_KEY, order);
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('addons:state-change', { detail: SEARCH_ORDER_KEY }));
 }
 
 export async function setup(host) {

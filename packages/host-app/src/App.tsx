@@ -1,3 +1,4 @@
+import { markChange, watchStorageChanges } from './backup-changes';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { getInteractionContractFingerprint, validateManifest } from '@addons-poc/protocol';
 import type { AddonInstance, AddonManifest, AddonModule, AddonStateStore } from '@addons-poc/protocol';
@@ -13,7 +14,7 @@ import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
 import { MeetingInvite, useMeetingInvite } from './components/MeetingInvite';
-import { fetchFeaturedMeeting, fetchMeetingFromInvite, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
+import { fetchFeaturedMeeting, fetchMeetingFromInvite, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
@@ -173,6 +174,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const invite = useMeetingInvite(route);
   const inviteUrl = invite?.url;
   const selectedInvite = invite?.openMeeting ? invite.url : undefined;
+  const [backupStatus, setBackupStatus] = useState('');
   const [repertorioOrigin, setRepertorioOrigin] = useState('');
   const [repertorioRefreshKey, setRepertorioRefreshKey] = useState(0);
   const [showMeetingQr, setShowMeetingQr] = useState(() => {
@@ -180,7 +182,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   });
   const updateMeetingQr = (enabled: boolean) => {
     setShowMeetingQr(enabled);
-    try { localStorage.setItem('peekmosaic:meeting-qr', enabled ? 'on' : 'off'); } catch { /* Apply for this session. */ }
+    try { localStorage.setItem('peekmosaic:meeting-qr', enabled ? 'on' : 'off'); markChange('peekmosaic:meeting-qr'); } catch { /* Apply for this session. */ }
   };
   const [featuredMeeting, setFeaturedMeeting] = useState<FeaturedMeeting | null>(null);
   const [repertorioStatus, setRepertorioStatus] = useState<'idle' | 'connected' | 'unavailable'>('idle');
@@ -194,11 +196,12 @@ export function App({ importAddonModule }: AppProps = {}) {
     return () => { active = false; };
   }, []);
 
+  useEffect(watchStorageChanges, []);
   useEffect(() => setRepertorioOrigin(readRepertorioOrigin()), []);
 
   useEffect(() => {
     setFeaturedMeeting(null);
-    if (!repertorioOrigin) {
+    if (!repertorioOrigin || !new Headers(integrationOptions(repertorioOrigin).headers).has('Authorization')) {
       setRepertorioStatus('idle');
       return;
     }
@@ -219,6 +222,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         }
       } catch {
         if (!stopped && !controller.signal.aborted) {
+          setFeaturedMeeting(null);
           setRepertorioStatus('unavailable');
         }
       } finally {
@@ -237,12 +241,64 @@ export function App({ importAddonModule }: AppProps = {}) {
     };
   }, [repertorioOrigin, repertorioRefreshKey, selectedInvite]);
 
+  useEffect(() => {
+    setBackupStatus('');
+    if (!repertorioOrigin || resetting || !new Headers(integrationOptions(repertorioOrigin).headers).has('Authorization')) return;
+    const controller = new AbortController();
+    let busy = false;
+    let queued = false;
+    let restored = false;
+    async function refreshBackup() {
+      if (document.visibilityState === 'hidden' || controller.signal.aborted) return;
+      if (busy) {
+        queued = true;
+        return;
+      }
+      busy = true;
+      try {
+        const { syncBackup } = await import('./repertorio-backup');
+        const count = await syncBackup(repertorioOrigin, controller.signal);
+        if (count === undefined || controller.signal.aborted) return;
+        restored ||= count > 0;
+        setBackupStatus(restored ? 'Backup sincronizado. Reabra a página para atualizar as preferências em uso.'
+          : 'Backup sincronizado às ' + new Date().toLocaleTimeString('pt-BR'));
+      } catch {
+        if (!controller.signal.aborted) setBackupStatus('Backup pendente. Confira o token, a conexão e o espaço local.');
+      } finally {
+        busy = false;
+        if (queued) {
+          queued = false;
+          void refreshBackup();
+        }
+      }
+    }
+    void refreshBackup();
+    let debounce: number;
+    const changed = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(refreshBackup, 800);
+    };
+    window.addEventListener('peekmosaic:backup-change', changed);
+    const timer = window.setInterval(refreshBackup, 30_000);
+    document.addEventListener('visibilitychange', refreshBackup);
+    window.addEventListener('online', refreshBackup);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.clearTimeout(debounce);
+      window.removeEventListener('peekmosaic:backup-change', changed);
+      document.removeEventListener('visibilitychange', refreshBackup);
+      window.removeEventListener('online', refreshBackup);
+    };
+  }, [repertorioOrigin, repertorioRefreshKey, resetting]);
+
   const updateBrandAudio = async (config: BrandAudioConfig | null) => {
     const write = saveBrandAudio(config);
     brandAudioWriteRef.current = write;
     try {
       await write;
       setBrandAudio(config);
+      markChange('peekmosaic:logo-audio');
     } finally {
       if (brandAudioWriteRef.current === write) brandAudioWriteRef.current = null;
     }
@@ -839,6 +895,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     setSavedSearchPageSize(size);
     try {
       window.localStorage.setItem(SEARCH_PAGE_SIZE_STORAGE_KEY, String(size));
+      markChange(SEARCH_PAGE_SIZE_STORAGE_KEY);
     } catch {
       // The selector still works for this visit when browser storage is blocked.
     }
@@ -1037,6 +1094,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     addonLifecycleRef.current += 1;
     factoryResetRef.current = true;
     setLoading(true);
+    setRepertorioOrigin('');
     setResetting(true);
     try {
       const stateStores = registry.getAll<AddonStateStore>('state-store');
@@ -1250,6 +1308,10 @@ export function App({ importAddonModule }: AppProps = {}) {
             albums={albums}
             categories={availableCategories}
             selectedCategories={selectedCategories}
+            onCategoryClick={(category) => {
+              window.history.pushState(null, '', `/?${new URLSearchParams({ categories: category })}`);
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }}
             onCategoriesChange={(categories) => { void setSearchUrl({ categories, page: 1 }); }}
             onAlbumChange={(album) => { void setSearchUrl({ album: album || null, page: 1 }); }}
             browsing={browsing}
@@ -1316,7 +1378,7 @@ export function App({ importAddonModule }: AppProps = {}) {
                   : brandAudio === undefined || resetting ? <p role="status">Carregando configuração do logo…</p>
                     : <BrandAudioSettings config={brandAudio} onSave={updateBrandAudio} />}
               </details>
-              <RepertorioSettings origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
+              <RepertorioSettings backupStatus={backupStatus} origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
                 showMeetingQr={showMeetingQr} onShowMeetingQrChange={updateMeetingQr}
                 onSaved={(origin) => { setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
                 onClear={() => setRepertorioOrigin('')} />

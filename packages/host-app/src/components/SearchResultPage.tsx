@@ -1,3 +1,4 @@
+import { markChange } from '../backup-changes';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { formatTranspose, readViewClipboard, requestContentView, type ContentViewProvider, type ContentViewResult } from '../content-view';
@@ -151,7 +152,7 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
   const toggleSidebar = () => {
     const expanded = !sidebarExpanded;
     setSidebarExpanded(expanded);
-    try { localStorage.setItem(SIDEBAR_STORAGE_KEY, expanded ? 'expanded' : 'collapsed'); } catch { /* Session state still works. */ }
+    try { localStorage.setItem(SIDEBAR_STORAGE_KEY, expanded ? 'expanded' : 'collapsed'); markChange(SIDEBAR_STORAGE_KEY); } catch { /* Session state still works. */ }
   };
   const sidebarContentId = useId();
   const openedEditor = useRef(false);

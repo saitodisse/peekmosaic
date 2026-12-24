@@ -4,7 +4,7 @@ import type { AddonStateStore, AddonTab, HostAPI, JsonValue } from '@addons-poc/
 
 export const manifest = defineAddonManifest({
   id: 'storage-local',
-  version: '1.0.0',
+  version: '1.1.0',
   name: 'Local Storage Add-on',
   description: 'Provides durable localStorage persistence to add-ons that request it',
   author: 'AC Team',
