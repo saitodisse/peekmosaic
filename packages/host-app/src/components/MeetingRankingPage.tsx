@@ -82,7 +82,7 @@ type MeetingProps = {
 export function MeetingRankingPage(props: MeetingProps) {
   const origin = new URL(props.meeting.rankingApiUrl).origin;
   const readCode = new URL(props.meeting.rankingUrl).pathname.match(/^\/r\/([a-zA-Z0-9_-]{20,40})$/)?.[1];
-  const revision = useRef<number | undefined>(undefined);
+  const revision = useRef<string | undefined>(undefined);
   const frame = useRef<HTMLIFrameElement>(null);
   const [visible, show] = useState(false);
   const [refresh, update] = useState(0);
@@ -93,10 +93,9 @@ export function MeetingRankingPage(props: MeetingProps) {
       const data = event.data;
       if (data?.type !== 'repertorio-live') return;
       show(data.active === true);
-      if (props.route === ROUTES.meeting) {
-        if (revision.current !== undefined && data.revision !== revision.current) update(n => n + 1);
-        revision.current = data.revision;
-      }
+      const snapshot = JSON.stringify([data.revision, data.round, data.id, data.active, data.playedAt]);
+      if (revision.current !== undefined && snapshot !== revision.current) update(n => n + 1);
+      revision.current = snapshot;
       if (typeof data.winner !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.winner)
         || !data.playedAt || data.now - data.playedAt > 120000) return;
       const key = 'played:' + data.id;
@@ -107,7 +106,7 @@ export function MeetingRankingPage(props: MeetingProps) {
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [origin, readCode, props.route]);
+  }, [origin, readCode]);
   return <>
     <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} />
     {readCode && <iframe ref={frame} title="Votação ao vivo" aria-hidden={!visible} tabIndex={visible ? 0 : -1}
@@ -301,6 +300,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
       <button className="host-meeting-unknown" type="button" onClick={connectVoters} disabled={syncingLyrics}>
         {voters ? 'Atualizar votos e sincronizar cifras' : 'Conectar como administrador e sincronizar cifras'}
       </button>
+      {error && <span role="alert">{error} Tentando novamente…</span>}
       {autoStatus && !syncingLyrics && <span role="status">{autoStatus}</span>}
       {lyricsStatus && <span role="status">{lyricsStatus}</span>}
       {connectionError && <span role="alert">Permita a abertura da janela do Repertório.</span>}
@@ -322,30 +322,53 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchFullRanking(meeting.rankingApiUrl, controller.signal).then(
-      (ranking) => { if (!controller.signal.aborted) setItems(ranking); },
-      (reason: Error) => { if (!controller.signal.aborted) setError(reason.message); },
-    );
-    return () => controller.abort();
-  }, [attempt, meeting.rankingApiUrl, refresh]);
+    let retry: number | undefined;
+    const load = async () => {
+      try {
+        const ranking = await fetchFullRanking(meeting.rankingApiUrl,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]));
+        if (controller.signal.aborted) return;
+        if (ranking.every(item => item.contributions !== undefined)) {
+          const names = new Map(ranking.map(item => [item.songId, item.contributions!]));
+          setVoters(names);
+          savePreference(voterCacheKey, JSON.stringify(Object.fromEntries(names)));
+        }
+        setError(undefined);
+        setItems(ranking);
+      } catch (reason) {
+        if (controller.signal.aborted) return;
+        setError(reason instanceof Error ? reason.message : 'Falha ao atualizar o ranking.');
+        retry = window.setTimeout(load, 10000);
+      }
+    };
+    void load();
+    return () => { controller.abort(); window.clearTimeout(retry); };
+  }, [attempt, meeting.rankingApiUrl, refresh, voterCacheKey]);
 
   const selection = meetingSongFromRoute(route);
   const index = items?.findIndex((item) => item.songId === selection?.songId) ?? -1;
   const song = items?.[index];
   const playingSongId = song?.songId;
-  const published = useRef(new Set<string>());
+  const published = useRef<{ ranking?: RankingItem[]; ids: Set<string> }>({ ids: new Set() });
   const localReady = Boolean(viewer.fetchLocalResource);
   useEffect(() => {
     if (!items || !localReady || !readRepertorioToken(repertorioOrigin)) return;
-    const missing = items.filter(item => item.hasLyrics === false && !published.current.has(item.songId));
+    if (published.current.ranking !== items) published.current = { ranking: items, ids: new Set() };
+    const sent = published.current.ids;
+    const missing = items.filter(item => !sent.has(item.songId))
+      .sort((a, b) => Number(b.hasLyrics === false) - Number(a.hasLyrics === false));
     const selected = missing.findIndex(item => item.songId === playingSongId);
     if (selected > 0) missing.unshift(...missing.splice(selected, 1));
-    if (!missing.length) return;
+    if (!missing.length) {
+      if (!items.length) setAutoStatus('');
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     const { findChart, drafts, fetchLocalResource, viewProvider } = lyricsSources.current;
+    let retry: number | undefined;
     async function sync() {
-      let saved = 0;
+      let failures = 0;
       for (let i = 0; i < missing.length; i += 4) {
         signal.throwIfAborted();
         setAutoStatus(`Preparando cifras para os convidados… ${i} de ${missing.length}`);
@@ -355,23 +378,32 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
           localConductor ? async url => (await viewProvider?.readingDetails?.({ url }))?.transposeNumber : undefined, drafts);
         for (const chart of charts) {
           signal.throwIfAborted();
-          const options = integrationOptions(repertorioOrigin, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
-          const response = await fetch(meeting.rankingApiUrl + '/lyrics', {
-            ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: [chart] }),
-          });
-          if (!response.ok || (await response.json()).saved !== 1) throw new Error();
-          published.current.add(chart.songId);
-          saved++;
+          if (sent.has(chart.songId)) continue;
+          try {
+            const options = integrationOptions(repertorioOrigin, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+            const response = await fetch(meeting.rankingApiUrl + '/lyrics', {
+              ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ items: [chart] }),
+            });
+            if (!response.ok || (await response.json()).saved !== 1) throw new Error();
+            sent.add(chart.songId);
+          } catch {
+            signal.throwIfAborted();
+            failures++;
+          }
         }
       }
-      if (!signal.aborted) setAutoStatus(`Cifras enviadas aos convidados: ${saved} de ${missing.length}.` +
-        (saved < missing.length ? ' Algumas cifras não foram encontradas no catálogo local.' : ''));
+      if (failures) throw new Error();
+      if (!signal.aborted) setAutoStatus(`Cifras enviadas aos convidados: ${sent.size} de ${items!.length}.` +
+        (sent.size < items!.length ? ' Algumas cifras não foram encontradas no catálogo local.' : ''));
     }
-    void sync().catch(() => {
-      if (!signal.aborted) setAutoStatus('Falha ao enviar cifras aos convidados. Reabra o ranking para tentar novamente.');
+    const run = () => void sync().catch(() => {
+      if (signal.aborted) return;
+      setAutoStatus('Falha ao enviar cifras aos convidados. Nova tentativa em 15 segundos.');
+      retry = window.setTimeout(run, 15000);
     });
-    return () => controller.abort();
+    run();
+    return () => { controller.abort(); window.clearTimeout(retry); };
   }, [items, localReady, localConductor, meeting.rankingApiUrl, playingSongId, repertorioOrigin, findChart]);
 
   useEffect(() => {
@@ -400,7 +432,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
   const qr = meetingQr && <MeetingInvite link={meetingQr} />;
   const markButton = (id: string) => <UnknownButton marked={unknown.has(id)} toggle={() => toggleUnknown(id)} />;
 
-  if (error) return (
+  if (error && !items) return (
     <section className="host-meeting-page">
       {qr}
       <p role="alert">{error}</p>

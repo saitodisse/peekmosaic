@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.44.5] - 2026-12-24
+
+- O encontro atualiza votos e reenvia as cifras locais ao mudar o ranking, a rodada ou a votação ao vivo, inclusive durante a leitura. Envios com falha são repetidos automaticamente.
+
 ## [1.44.4] - 2026-12-24
 
 - Automatically share missing ranking lyrics and charts with guests, prioritizing the selected song.

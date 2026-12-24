@@ -19,6 +19,7 @@ export function isRankingContribution(value: unknown): value is RankingContribut
 }
 
 export interface RankingItem {
+  contributions?: RankingContribution[];
   hasLyrics?: boolean;
   position: number;
   songId: string;
@@ -151,6 +152,7 @@ async function fetchMeeting(origin: string, path: string, signal?: AbortSignal):
 async function fetchRankingPage(url: string, limit: number, cursor: string | null, signal?: AbortSignal) {
   const rankingQuery = new URL(url);
   rankingQuery.searchParams.set('limit', String(limit));
+  if (limit === 100 && readRepertorioToken(rankingQuery.origin)) rankingQuery.searchParams.set('contributions', '1');
   if (cursor) rankingQuery.searchParams.set('cursor', cursor);
   const rankingResponse = await fetch(rankingQuery, integrationOptions(rankingQuery.origin, signal));
   if (rankingResponse.status === 409) throw new RankingChangedError();
@@ -178,6 +180,8 @@ async function fetchRankingPage(url: string, limit: number, cursor: string | nul
       artist = { name: candidateArtist.name, imageUrl: candidateArtist.imageUrl as string | null };
     }
     return {
+      ...(Array.isArray(song.contributions) && song.contributions.every(isRankingContribution)
+        ? { contributions: song.contributions.map(({ name, choice }) => ({ name, choice })) } : {}),
       ...(typeof song.hasLyrics === "boolean" ? { hasLyrics: song.hasLyrics } : {}),
       position: song.position as number,
       songId: song.songId,

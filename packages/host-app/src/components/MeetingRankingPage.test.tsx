@@ -251,17 +251,18 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
   }
 });
 
-it('automatically sends only missing charts to the connected ranking with its token', async () => {
+it('syncs votes and all charts once per live change, missing charts first', async () => {
   const origin = 'http://localhost:5290';
   const token = 't'.repeat(40);
-  const meeting = { id: 'm', name: 'Teste', rankingUrl: origin + '/r/test',
+  const meeting = { id: 'm', name: 'Teste', rankingUrl: origin + '/r/123456789012345678901234',
     rankingApiUrl: origin + '/api/v1/integration/rankings/test', items: [] };
   const items = [false, true].map((hasLyrics, position) => ({
-    hasLyrics, position, songId: String(position), title: 'Teste', artist: null, votes: 1, vetoes: 0, points: 1,
+    contributions: [{ name: 'Ana', choice: 'vote' }], hasLyrics, position, songId: String(position), title: 'Teste', artist: null, votes: 1, vetoes: 0, points: 1,
   }));
   const remote = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
     Response.json(init?.method === 'POST' ? { saved: 1 } : { items, nextCursor: null }));
-  const root = createRoot(document.createElement('div'));
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('fetch', remote);
   localStorage.setItem('peekmosaic:repertorio-origin:v1', origin);
@@ -274,11 +275,26 @@ it('automatically sends only missing charts to the connected ranking with its to
       viewer={{ fetchLocalResource: async url => Response.json(String(url) === localChartRecordUrl
         ? chartRecord : { playableVersion: { label: 'Principal' }, localChartRecordUrl }) }} />));
     const posts = remote.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(posts).toHaveLength(1);
+    expect(posts).toHaveLength(2);
     expect(posts[0][0]).toBe(meeting.rankingApiUrl + '/lyrics');
     expect(new Headers(posts[0][1]?.headers).get('Authorization')).toBe('Bearer ' + token);
     expect(JSON.parse(String(posts[0][1]?.body)).items).toMatchObject([{ songId: '0', chartRecord }]);
+    const notify = (revision: number, id = 'a') => act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        source: container.querySelector('iframe')!.contentWindow, origin,
+        data: { type: 'repertorio-live', revision, id },
+      }));
+    });
+    await notify(1);
+    items[0].contributions[0].name = 'Maria';
+    await notify(2);
+    await notify(2);
+    expect(remote.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(4);
+    expect(localStorage.getItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl)).toContain('Maria');
+    await notify(2, 'b');
+    expect(remote.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(6);
   } finally {
+    container.remove();
     await act(async () => root.unmount());
     localStorage.removeItem('peekmosaic:repertorio-origin:v1');
     localStorage.removeItem('peekmosaic:repertorio-token:v1');
