@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.44.1] - 2026-12-24
+
+### Fixed
+
+- Keep the saved token masked and filled in Settings for the connected Repertório server.
+
 ## [1.44.0] - 2026-12-24
 
 ### Changed

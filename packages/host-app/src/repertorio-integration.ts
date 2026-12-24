@@ -66,7 +66,8 @@ export function disconnectRepertorio() {
   window.localStorage.removeItem(REPERTORIO_ORIGIN_KEY);
 }
 
-export function integrationOptions(origin: string, signal?: AbortSignal): RequestInit {
+export function readRepertorioToken(origin: string): string {
+  if (!origin) return '';
   let token = '';
   try {
     const persistent = window.localStorage.getItem(TOKEN_KEY);
@@ -76,6 +77,11 @@ export function integrationOptions(origin: string, signal?: AbortSignal): Reques
       if (!persistent && token) saveRepertorioOrigin(origin, token);
     }
   } catch { /* Storage can be unavailable. */ }
+  return token;
+}
+
+export function integrationOptions(origin: string, signal?: AbortSignal): RequestInit {
+  const token = readRepertorioToken(origin);
   return {
     cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
     headers: token ? { Authorization: `Bearer ${token}` } : {},

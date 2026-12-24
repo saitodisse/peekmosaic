@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { disconnectRepertorio, localRepertorioOrigin, saveRepertorioOrigin } from '../repertorio-integration';
+import { disconnectRepertorio, localRepertorioOrigin, readRepertorioToken, saveRepertorioOrigin } from '../repertorio-integration';
 import type { FeaturedMeeting } from '../repertorio-integration';
 
 export function RepertorioSettings({
@@ -70,14 +70,17 @@ export function RepertorioSettings({
   }
   const localOrigin = localRepertorioOrigin();
 
-  useEffect(() => setValue(origin), [origin]);
+  useEffect(() => {
+    setValue(origin);
+    setToken(readRepertorioToken(origin));
+  }, [origin]);
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     try {
       onSaved(saveRepertorioOrigin(localOrigin ?? value, token.trim()));
-      setToken('');
+      setToken(token.trim());
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o endereço.');
     }
@@ -107,7 +110,11 @@ export function RepertorioSettings({
         <label className="host-repertorio-field">
           <span>Endereço da instância</span>
           <input type="url" required value={value} placeholder="https://meu-repertorio.vercel.app"
-            onChange={(event) => setValue(event.currentTarget.value)} />
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setValue(next);
+              setToken(next === origin ? readRepertorioToken(origin) : '');
+            }} />
         </label>}
         <label className="host-repertorio-field">
           <span>Token da instância</span>
