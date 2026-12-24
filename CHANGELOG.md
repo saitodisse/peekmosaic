@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.44.3] - 2026-12-24
+
+### Fixed
+
+- Local development creates a dedicated Repertório token when missing. Settings explains where to find it and reports disabled integrations.
+
 ## [1.44.2] - 2026-12-24
 
 ### Fixed

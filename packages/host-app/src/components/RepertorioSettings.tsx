@@ -114,7 +114,7 @@ export function RepertorioSettings({
         {' '}Exibir sempre o QR Code do encontro
       </label>
       <form onSubmit={save} onChange={() => setWarning('')} onInvalid={() => setWarning('Preencha o endereço e o token para conectar.')}>
-        {localOrigin ? <p>Instância local em <a href={localOrigin}>{localOrigin}</a>.</p> :
+        {localOrigin ? <p>Instância local em <a href={localOrigin}>{localOrigin}</a>. Cole somente o valor de <code>PEEKMOSAIC_TOKEN</code> do Repertório local. O comando <code>pnpm dev</code> do PeekMosaic cria o token em <code>.env.development.local</code> quando ainda não há configuração. Use um token exclusivo para testes.</p> :
         <label className="host-repertorio-field">
           <span>Endereço da instância</span>
           <input disabled={checking} type="url" required value={value} placeholder="https://meu-repertorio.vercel.app"

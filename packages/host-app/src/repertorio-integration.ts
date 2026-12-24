@@ -237,6 +237,12 @@ export function lastRankingLink(origin: string) {
 
 async function requestMeeting(base: string, path: string, options: RequestInit) {
   const response = await fetch(new URL(path, base), options);
+  if (response.status === 503) {
+    const body = await response.json().catch(() => null);
+    if (body?.error?.code === "INTEGRATION_DISABLED") {
+      throw new Error("Integração desativada. Configure PEEKMOSAIC_TOKEN no servidor do Repertório e reinicie o servidor.");
+    }
+  }
   if (response.status === 401 || response.status === 403) {
     throw new InvalidTokenError('Token inválido ou sem permissão. Confira o token e tente novamente.');
   }

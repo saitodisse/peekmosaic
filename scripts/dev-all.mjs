@@ -7,6 +7,7 @@
  * synchronize `PORTS` and the orphan patterns in
  * `scripts/kill-all.mjs`.
  */
+import { prepareLocalToken } from './local-repertorio-token.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -61,6 +62,7 @@ const children = [
 
 const repertorioRoot = new URL('../../repertorio-do-encontro/', import.meta.url);
 if (existsSync(new URL('package.json', repertorioRoot))) {
+  prepareLocalToken(repertorioRoot);
   children.push(startProcess('pnpm', ['dev'], fileURLToPath(repertorioRoot)));
 } else {
   console.log('[dev] Repertório checkout not found alongside PeekMosaic.');
