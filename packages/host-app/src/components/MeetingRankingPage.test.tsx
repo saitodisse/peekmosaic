@@ -11,7 +11,7 @@ import { MeetingRankingPage } from './MeetingRankingPage';
 vi.mock('../favorites-store', () => ({ isFavorite: async () => false, listFavorites: async () => [] }));
 
 it('opens ranked charts and follows ranking order across API pages, independently of search filters', async () => {
-  const meeting = { id: 'm', name: 'Encontro de teste', rankingUrl: 'https://example.org/r/m',
+  const meeting = { id: 'm', name: 'Encontro de teste', rankingUrl: 'https://example.org/r/123456789012345678901234',
     rankingApiUrl: 'https://example.org/ranking', items: [] };
   const first = { position: 1, title: 'Zebra', songId: 'z', artist: null, votes: 2, vetoes: 0, points: 6 };
   const second = { ...first, position: 2, title: 'Água', songId: 'a', points: 3 };
@@ -53,6 +53,15 @@ it('opens ranked charts and follows ranking order across API pages, independentl
   try {
     await show('/meeting');
     const admin = container.querySelector<HTMLAnchorElement>('.host-meeting-ranking-header a[href="https://example.org/admin"]');
+    const screen = container.querySelector<HTMLIFrameElement>('.host-live-screen')!;
+    expect(screen.src).toContain('https://example.org/live/123456789012345678901234?origin=');
+    const message = (origin: string) => window.dispatchEvent(new MessageEvent('message', {
+      origin, source: screen.contentWindow, data: { type: 'repertorio-live', active: true },
+    }));
+    await act(async () => { message('https://other.example.org'); });
+    expect(screen.dataset.active).toBe('false');
+    await act(async () => { message('https://example.org'); });
+    expect(screen.dataset.active).toBe('true');
     expect(admin?.target).toBe('_blank');
     expect(admin?.rel).toContain('noreferrer');
     expect([...container.querySelectorAll('ol strong')].map((item) => item.textContent)).toEqual(['Zebra', 'Água']);

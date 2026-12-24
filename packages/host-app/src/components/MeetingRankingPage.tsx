@@ -69,7 +69,7 @@ function UnknownButton({ marked, toggle }: { marked: boolean; toggle: () => void
   );
 }
 
-export function MeetingRankingPage({ meeting, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr }: {
+type MeetingProps = {
   meeting: FeaturedMeeting;
   route: string;
   findChart: FindChart;
@@ -77,7 +77,46 @@ export function MeetingRankingPage({ meeting, route, findChart, resolvePreferred
   drafts?: ChartDraftLookup;
   viewer: ViewerProps;
   meetingQr?: MeetingQrLink;
-}) {
+};
+
+export function MeetingRankingPage(props: MeetingProps) {
+  const origin = new URL(props.meeting.rankingApiUrl).origin;
+  const readCode = new URL(props.meeting.rankingUrl).pathname.match(/^\/r\/([a-zA-Z0-9_-]{20,40})$/)?.[1];
+  const revision = useRef<number | undefined>(undefined);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [visible, show] = useState(false);
+  const [refresh, update] = useState(0);
+  useEffect(() => {
+    if (!readCode) return;
+    function receive(event: MessageEvent) {
+      if (event.origin !== origin || !frame.current || event.source !== frame.current.contentWindow) return;
+      const data = event.data;
+      if (data?.type !== 'repertorio-live') return;
+      show(data.active === true);
+      if (props.route === ROUTES.meeting) {
+        if (revision.current !== undefined && data.revision !== revision.current) update(n => n + 1);
+        revision.current = data.revision;
+      }
+      if (typeof data.winner !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.winner)
+        || !data.playedAt || data.now - data.playedAt > 120000) return;
+      const key = 'played:' + data.id;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+      update(n => n + 1);
+      navigate(meetingSongRoute(data.winner));
+    }
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [origin, readCode, props.route]);
+  return <>
+    <MeetingContent {...props} refresh={refresh} />
+    {readCode && <iframe ref={frame} title="Votação ao vivo" aria-hidden={!visible} tabIndex={visible ? 0 : -1}
+      className="host-live-screen" data-active={visible} referrerPolicy="no-referrer"
+      src={origin + '/live/' + readCode + '?origin=' + encodeURIComponent(location.origin)} />}
+  </>;
+}
+
+function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr, refresh }: MeetingProps & { refresh: number }) {
   const [items, setItems] = useState<RankingItem[]>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -286,7 +325,7 @@ export function MeetingRankingPage({ meeting, route, findChart, resolvePreferred
       (reason: Error) => { if (!controller.signal.aborted) setError(reason.message); },
     );
     return () => controller.abort();
-  }, [attempt, meeting.rankingApiUrl]);
+  }, [attempt, meeting.rankingApiUrl, refresh]);
 
   const selection = meetingSongFromRoute(route);
   const index = items?.findIndex((item) => item.songId === selection?.songId) ?? -1;
@@ -347,6 +386,10 @@ export function MeetingRankingPage({ meeting, route, findChart, resolvePreferred
             <a href={`${repertorioOrigin}/admin`} target="_blank" rel="noopener noreferrer">
               Administrar repertório ↗
             </a>
+            <button type="button" className="host-meeting-unknown" onClick={() => {
+              const url = repertorioOrigin + '/admin/encontros/' + encodeURIComponent(meeting.id) + '#ao-vivo';
+              window.open(url, '_blank', 'popup,noopener,noreferrer,width=580,height=830');
+            }}>Votar na próxima música</button>
             {voterConnection}
           </div>
         </header>

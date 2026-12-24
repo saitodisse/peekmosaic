@@ -4,6 +4,12 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.43.0] - 2026-12-24
+
+### Added
+
+- Launch next-song voting from the connected meeting, show the live results and open the winning chart automatically.
+
 ## [1.42.0] - 2026-12-24
 
 ### Added

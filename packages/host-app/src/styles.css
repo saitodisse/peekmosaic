@@ -3706,3 +3706,15 @@ a { color: var(--pm-link); }
 
 .host-artist-page .host-catalog-table td { padding-block: .5rem; }
 .host-artist-page .host-catalog-table .host-catalog-song { font-size: 1.0625rem; }
+
+.host-live-screen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 10000;
+  visibility: hidden;
+  pointer-events: none;
+}
+.host-live-screen[data-active="true"] { visibility: visible; pointer-events: auto; }
