@@ -250,3 +250,38 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     vi.unstubAllGlobals();
   }
 });
+
+it('automatically sends only missing charts to the connected ranking with its token', async () => {
+  const origin = 'http://localhost:5290';
+  const token = 't'.repeat(40);
+  const meeting = { id: 'm', name: 'Teste', rankingUrl: origin + '/r/test',
+    rankingApiUrl: origin + '/api/v1/integration/rankings/test', items: [] };
+  const items = [false, true].map((hasLyrics, position) => ({
+    hasLyrics, position, songId: String(position), title: 'Teste', artist: null, votes: 1, vetoes: 0, points: 1,
+  }));
+  const remote = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+    Response.json(init?.method === 'POST' ? { saved: 1 } : { items, nextCursor: null }));
+  const root = createRoot(document.createElement('div'));
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', remote);
+  localStorage.setItem('peekmosaic:repertorio-origin:v1', origin);
+  localStorage.setItem('peekmosaic:repertorio-token:v1', JSON.stringify({ origin, token }));
+  const localChartRecordUrl = origin + '/record';
+  const chartRecord = { text: 'C   G\nUma canção de teste' };
+  try {
+    await act(async () => root.render(<MeetingRankingPage meeting={meeting} route="/meeting"
+      findChart={async () => ({ url: origin + '/chart/test/content.txt' } as SearchResultRow)}
+      viewer={{ fetchLocalResource: async url => Response.json(String(url) === localChartRecordUrl
+        ? chartRecord : { playableVersion: { label: 'Principal' }, localChartRecordUrl }) }} />));
+    const posts = remote.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(posts[0][0]).toBe(meeting.rankingApiUrl + '/lyrics');
+    expect(new Headers(posts[0][1]?.headers).get('Authorization')).toBe('Bearer ' + token);
+    expect(JSON.parse(String(posts[0][1]?.body)).items).toMatchObject([{ songId: '0', chartRecord }]);
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.removeItem('peekmosaic:repertorio-origin:v1');
+    localStorage.removeItem('peekmosaic:repertorio-token:v1');
+    vi.unstubAllGlobals();
+  }
+});

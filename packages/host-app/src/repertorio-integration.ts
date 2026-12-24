@@ -19,6 +19,7 @@ export function isRankingContribution(value: unknown): value is RankingContribut
 }
 
 export interface RankingItem {
+  hasLyrics?: boolean;
   position: number;
   songId: string;
   title: string;
@@ -177,6 +178,7 @@ async function fetchRankingPage(url: string, limit: number, cursor: string | nul
       artist = { name: candidateArtist.name, imageUrl: candidateArtist.imageUrl as string | null };
     }
     return {
+      ...(typeof song.hasLyrics === "boolean" ? { hasLyrics: song.hasLyrics } : {}),
       position: song.position as number,
       songId: song.songId,
       title: song.title,

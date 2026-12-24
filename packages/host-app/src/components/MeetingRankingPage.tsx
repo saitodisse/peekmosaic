@@ -2,7 +2,7 @@ import { markChange } from '../backup-changes';
 import type { ChartDraftLookup } from '../preferred-chart-version';
 import { collectMeetingLyrics } from '../meeting-lyrics';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react';
-import { fetchFullRanking, isRankingContribution, localRepertorioOrigin, type FeaturedMeeting, type RankingItem, type RankingContribution } from '../repertorio-integration';
+import { fetchFullRanking, integrationOptions, readRepertorioToken, isRankingContribution, localRepertorioOrigin, type FeaturedMeeting, type RankingItem, type RankingContribution } from '../repertorio-integration';
 import { href, Link, meetingSongFromRoute, meetingSongRoute, navigate, ROUTES } from '../router';
 import { httpUrl, type SearchResultRow } from '../search';
 import { MeetingInvite, type MeetingQrLink } from './MeetingInvite';
@@ -109,7 +109,7 @@ export function MeetingRankingPage(props: MeetingProps) {
     return () => window.removeEventListener('message', receive);
   }, [origin, readCode, props.route]);
   return <>
-    <MeetingContent {...props} refresh={refresh} />
+    <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} />
     {readCode && <iframe ref={frame} title="Votação ao vivo" aria-hidden={!visible} tabIndex={visible ? 0 : -1}
       className="host-live-screen" data-active={visible} referrerPolicy="no-referrer"
       src={origin + '/live/' + readCode + '?origin=' + encodeURIComponent(location.origin)} />}
@@ -127,6 +127,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
   const voterCacheKey = `peekmosaic:meeting-contributions:v1:${meeting.rankingApiUrl}`;
   const [voters, setVoters] = useState(() => readCachedVoters(voterCacheKey));
   const [connectionError, setConnectionError] = useState(false);
+  const [autoStatus, setAutoStatus] = useState('');
   const [lyricsStatus, setLyricsStatus] = useState('');
   const [syncingLyrics, setSyncingLyrics] = useState(false);
   const pendingConnection = useRef<{
@@ -300,6 +301,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
       <button className="host-meeting-unknown" type="button" onClick={connectVoters} disabled={syncingLyrics}>
         {voters ? 'Atualizar votos e sincronizar cifras' : 'Conectar como administrador e sincronizar cifras'}
       </button>
+      {autoStatus && !syncingLyrics && <span role="status">{autoStatus}</span>}
       {lyricsStatus && <span role="status">{lyricsStatus}</span>}
       {connectionError && <span role="alert">Permita a abertura da janela do Repertório.</span>}
     </>
@@ -331,6 +333,47 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
   const index = items?.findIndex((item) => item.songId === selection?.songId) ?? -1;
   const song = items?.[index];
   const playingSongId = song?.songId;
+  const published = useRef(new Set<string>());
+  const localReady = Boolean(viewer.fetchLocalResource);
+  useEffect(() => {
+    if (!items || !localReady || !readRepertorioToken(repertorioOrigin)) return;
+    const missing = items.filter(item => item.hasLyrics === false && !published.current.has(item.songId));
+    const selected = missing.findIndex(item => item.songId === playingSongId);
+    if (selected > 0) missing.unshift(...missing.splice(selected, 1));
+    if (!missing.length) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { findChart, drafts, fetchLocalResource, viewProvider } = lyricsSources.current;
+    async function sync() {
+      let saved = 0;
+      for (let i = 0; i < missing.length; i += 4) {
+        signal.throwIfAborted();
+        setAutoStatus(`Preparando cifras para os convidados… ${i} de ${missing.length}`);
+        const songs = missing.slice(i, i + 4).map(({ songId, title, artist, artistName }) =>
+          ({ songId, title, artistName: artist?.name ?? artistName }));
+        const charts = await collectMeetingLyrics(songs, findChart, fetchLocalResource, signal, () => {},
+          localConductor ? async url => (await viewProvider?.readingDetails?.({ url }))?.transposeNumber : undefined, drafts);
+        for (const chart of charts) {
+          signal.throwIfAborted();
+          const options = integrationOptions(repertorioOrigin, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+          const response = await fetch(meeting.rankingApiUrl + '/lyrics', {
+            ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: [chart] }),
+          });
+          if (!response.ok || (await response.json()).saved !== 1) throw new Error();
+          published.current.add(chart.songId);
+          saved++;
+        }
+      }
+      if (!signal.aborted) setAutoStatus(`Cifras enviadas aos convidados: ${saved} de ${missing.length}.` +
+        (saved < missing.length ? ' Algumas cifras não foram encontradas no catálogo local.' : ''));
+    }
+    void sync().catch(() => {
+      if (!signal.aborted) setAutoStatus('Falha ao enviar cifras aos convidados. Reabra o ranking para tentar novamente.');
+    });
+    return () => controller.abort();
+  }, [items, localReady, localConductor, meeting.rankingApiUrl, playingSongId, repertorioOrigin, findChart]);
+
   useEffect(() => {
     if (!localConductor || !playingSongId) return;
     let superseded = false;
