@@ -52,6 +52,9 @@ it('opens ranked charts and follows ranking order across API pages, independentl
   };
   try {
     await show('/meeting');
+    const admin = container.querySelector<HTMLAnchorElement>('.host-meeting-ranking-header a[href="https://example.org/admin"]');
+    expect(admin?.target).toBe('_blank');
+    expect(admin?.rel).toContain('noreferrer');
     expect([...container.querySelectorAll('ol strong')].map((item) => item.textContent)).toEqual(['Zebra', 'Água']);
     expect(container.querySelector('.host-meeting-invite a')?.getAttribute('href')).toBe(meeting.rankingUrl);
     expect(findChart).not.toHaveBeenCalled();

@@ -343,7 +343,12 @@ export function MeetingRankingPage({ meeting, route, findChart, resolvePreferred
               savePreference(VOTERS_KEY, event.target.checked ? 'show' : 'hide');
             }} /> Mostrar quem votou</label>
           </div>
-          <div className="host-meeting-ranking-sync">{voterConnection}</div>
+          <div className="host-meeting-ranking-sync">
+            <a href={`${repertorioOrigin}/admin`} target="_blank" rel="noopener noreferrer">
+              Administrar repertório ↗
+            </a>
+            {voterConnection}
+          </div>
         </header>
         {items.length === 0 ? <p>O ranking ainda está vazio.</p> : table ? (
           <div className="host-meeting-table-scroll">
