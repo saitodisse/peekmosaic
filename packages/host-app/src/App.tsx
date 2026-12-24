@@ -14,7 +14,7 @@ import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
 import { MeetingInvite, useMeetingInvite } from './components/MeetingInvite';
-import { fetchFeaturedMeeting, fetchMeetingFromInvite, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
+import { lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, fetchMeetingFromInvite, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
@@ -171,7 +171,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const [brandAudio, setBrandAudio] = useState<BrandAudioConfig | null | false>();
   const [resetting, setResetting] = useState(false);
   const route = useRoute();
-  const invite = useMeetingInvite(route);
+  const [invite, clearInvite] = useMeetingInvite(route);
   const inviteUrl = invite?.url;
   const selectedInvite = invite?.openMeeting ? invite.url : undefined;
   const [backupStatus, setBackupStatus] = useState('');
@@ -217,6 +217,10 @@ export function App({ importAddonModule }: AppProps = {}) {
           ? await fetchMeetingFromInvite(selectedInvite, controller.signal)
           : await fetchFeaturedMeeting(repertorioOrigin, controller.signal);
         if (!stopped) {
+          try {
+            if (meeting) localStorage.setItem(RANKING_KEY, meeting.rankingUrl);
+            else localStorage.removeItem(RANKING_KEY);
+          } catch { /* Keep the connection usable without a cached link. */ }
           setFeaturedMeeting(meeting);
           setRepertorioStatus('connected');
         }
@@ -1380,8 +1384,8 @@ export function App({ importAddonModule }: AppProps = {}) {
               </details>
               <RepertorioSettings backupStatus={backupStatus} origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
                 showMeetingQr={showMeetingQr} onShowMeetingQrChange={updateMeetingQr}
-                onSaved={(origin) => { setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
-                onClear={() => setRepertorioOrigin('')} />
+                onSaved={(origin) => { if (origin !== repertorioOrigin) clearInvite(); setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
+                onClear={() => { clearInvite(); setRepertorioOrigin(''); }} />
             </AddonManager>
           </section>
         ) : showingFavorites ? (
@@ -1398,6 +1402,9 @@ export function App({ importAddonModule }: AppProps = {}) {
             : <section className="host-meeting-page">
               <p role="status">{repertorioStatus === 'unavailable' ? 'Não foi possível carregar o encontro.'
                 : repertorioOrigin && repertorioStatus === 'idle' ? 'Carregando encontro…' : 'Nenhum encontro em destaque.'}</p>
+              {repertorioStatus === "unavailable" && lastRankingLink(repertorioOrigin) && (
+                <a href={lastRankingLink(repertorioOrigin)} target="_blank" rel="noreferrer">Abrir último ranking salvo</a>
+              )}
               <a href="#/settings">Configurações do encontro</a>
             </section>
         ) : resolvingPreferredVersion ? (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { localRepertorioOrigin } from '../repertorio-integration';
+import { INVITE_KEY, readRepertorioOrigin } from '../repertorio-integration';
 import { ROUTES } from '../router';
 
 const inviteRoute = '/convite';
@@ -20,8 +20,19 @@ function readInvite(route: string): string | null {
   }
 }
 
+function savedInvite() {
+  try {
+    const route = localStorage.getItem(INVITE_KEY);
+    const url = route && readInvite(route);
+    if (url && new URL(url).origin === readRepertorioOrigin()) {
+      return { url, openMeeting: new URLSearchParams(route.slice(inviteRoute.length + 1)).get('abrir') === '1' };
+    }
+  } catch { /* Local storage may be unavailable. */ }
+  return null;
+}
+
 export function useMeetingInvite(route: string) {
-  const [invite, setInvite] = useState<{ url: string; openMeeting: boolean } | null>(null);
+  const [invite, setInvite] = useState<{ url: string; openMeeting: boolean } | null>(savedInvite);
 
   useEffect(() => {
     if (route !== inviteRoute && !route.startsWith(`${inviteRoute}?`)) return;
@@ -29,8 +40,14 @@ export function useMeetingInvite(route: string) {
     const url = readInvite(route);
     const params = new URLSearchParams(route.slice(inviteRoute.length + 1));
     const openMeeting = Boolean(url && params.get('abrir') === '1'
-      && new URL(url).origin === localRepertorioOrigin());
-    if (url) setInvite({ url, openMeeting });
+      && new URL(url).origin === readRepertorioOrigin());
+    if (url) {
+      setInvite({ url, openMeeting });
+      if (new URL(url).origin === readRepertorioOrigin()) {
+        const query = new URLSearchParams({ url, abrir: openMeeting ? '1' : '0' });
+        try { localStorage.setItem(INVITE_KEY, inviteRoute + '?' + query); } catch { /* Session only. */ }
+      }
+    }
 
     const destination = new URL(window.location.href);
     destination.hash = openMeeting ? ROUTES.meeting : ROUTES.home;
@@ -38,7 +55,7 @@ export function useMeetingInvite(route: string) {
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, [route]);
 
-  return invite;
+  return [invite, () => setInvite(null)] as const;
 }
 
 export interface MeetingQrLink {

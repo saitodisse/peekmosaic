@@ -153,7 +153,7 @@ export function RepertorioSettings({
       <p className="host-repertorio-status" role="status">
         {status === 'connected' ? 'Conectado. O encontro em destaque é atualizado automaticamente.'
           : status === 'unavailable' ? 'Confira o token e o endereço da instância. O PeekMosaic continua funcionando.'
-            : origin ? 'Informe o token para conectar esta aba.' : 'Nenhuma instância conectada.'}
+            : origin ? 'Informe o token para conectar este navegador.' : 'Nenhuma instância conectada.'}
       </p>
       {backupStatus && <p role="status">{backupStatus}</p>}
       {featuredMeeting && <div className="host-repertorio-preview">
@@ -163,7 +163,7 @@ export function RepertorioSettings({
         </div>
         <a href={featuredMeeting.rankingUrl} target="_blank" rel="noreferrer">Abrir ranking completo ↗</a>
       </div>}
-      <small>O token fica nesta aba. Para renová-lo, troque PEEKMOSAIC_TOKEN no servidor e conecte novamente.</small>
+      <small>O token fica salvo neste navegador até você desconectar. Em dispositivos compartilhados, desconecte ao terminar. Para renová-lo, troque PEEKMOSAIC_TOKEN no servidor e conecte novamente.</small>
     </section>
   );
 }

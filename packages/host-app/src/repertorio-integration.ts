@@ -54,9 +54,14 @@ export function readRepertorioOrigin(): string {
   }
 }
 
+export const INVITE_KEY = 'peekmosaic:repertorio-invite:v1';
+export const RANKING_KEY = 'peekmosaic:repertorio-ranking:v1';
 const TOKEN_KEY = 'peekmosaic:repertorio-token:v1';
 
 export function disconnectRepertorio() {
+  window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(INVITE_KEY);
+  window.localStorage.removeItem(RANKING_KEY);
   window.sessionStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(REPERTORIO_ORIGIN_KEY);
 }
@@ -64,8 +69,12 @@ export function disconnectRepertorio() {
 export function integrationOptions(origin: string, signal?: AbortSignal): RequestInit {
   let token = '';
   try {
-    const saved = JSON.parse(window.sessionStorage.getItem(TOKEN_KEY) ?? 'null');
-    if (saved?.origin === origin && origin === readRepertorioOrigin()) token = saved.token;
+    const persistent = window.localStorage.getItem(TOKEN_KEY);
+    const saved = JSON.parse(persistent ?? window.sessionStorage.getItem(TOKEN_KEY) ?? 'null');
+    if (saved?.origin === origin && origin === readRepertorioOrigin()) {
+      token = saved.token;
+      if (!persistent && token) saveRepertorioOrigin(origin, token);
+    }
   } catch { /* Storage can be unavailable. */ }
   return {
     cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
@@ -76,7 +85,12 @@ export function integrationOptions(origin: string, signal?: AbortSignal): Reques
 export function saveRepertorioOrigin(value: string, token: string): string {
   const origin = normalizeRepertorioOrigin(value);
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error('Confira o formato do token.');
-  window.sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ origin, token }));
+  if (origin !== readRepertorioOrigin()) {
+    window.localStorage.removeItem(INVITE_KEY);
+    window.localStorage.removeItem(RANKING_KEY);
+  }
+  window.sessionStorage.removeItem(TOKEN_KEY);
+  window.localStorage.setItem(TOKEN_KEY, JSON.stringify({ origin, token }));
   window.localStorage.setItem(REPERTORIO_ORIGIN_KEY, origin);
   return origin;
 }
@@ -193,4 +207,14 @@ export async function fetchFullRanking(url: string, signal: AbortSignal): Promis
     if (!(error instanceof RankingChangedError)) throw error;
     return readFullRanking(url, signal);
   }
+}
+
+export function lastRankingLink(origin: string) {
+  try {
+    const link = new URL(localStorage.getItem(RANKING_KEY) ?? '');
+    if (link.origin === origin && !link.username && !link.password && /^\/r\/[\w-]+\/?$/.test(link.pathname)) {
+      return link.origin + link.pathname;
+    }
+  } catch { /* No saved ranking for this connection. */ }
+  return undefined;
 }

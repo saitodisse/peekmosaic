@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { syncBackup } from './repertorio-backup';
-import { disconnectRepertorio, saveRepertorioOrigin } from './repertorio-integration';
+import { integrationOptions, lastRankingLink, RANKING_KEY, INVITE_KEY, disconnectRepertorio, saveRepertorioOrigin } from './repertorio-integration';
 import { markChange } from './backup-changes';
 
 vi.mock('./favorites-store', () => ({ listFavorites: async () => [] }));
@@ -46,4 +46,23 @@ it('limits credentials to the selected origin, merges by date and syncs removals
   expect(row.value).toBeNull();
   disconnectRepertorio();
   expect(await sync()).toBeUndefined();
+});
+
+it('migrates the tab token, reconnects after closing it and forgets the links on disconnect', () => {
+  const origin = 'http://localhost:5290';
+  const token = 'x'.repeat(40);
+  sessionStorage.setItem('peekmosaic:repertorio-token:v1', JSON.stringify({ origin, token }));
+  const auth = (url = origin) => new Headers(integrationOptions(url).headers).get('Authorization');
+  expect(auth()).toBe('Bearer ' + token);
+  sessionStorage.clear();
+  expect(auth()).toBe('Bearer ' + token);
+  expect(auth('https://other.example')).toBeNull();
+  localStorage.setItem(RANKING_KEY, origin + '/r/test');
+  localStorage.setItem(INVITE_KEY, 'invite');
+  expect(lastRankingLink(origin)).toBe(origin + '/r/test');
+  expect(lastRankingLink('https://other.example')).toBeUndefined();
+  disconnectRepertorio();
+  expect(auth()).toBeNull();
+  expect(lastRankingLink(origin)).toBeUndefined();
+  expect(localStorage.getItem(INVITE_KEY)).toBeNull();
 });

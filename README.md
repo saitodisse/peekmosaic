@@ -217,7 +217,7 @@ MIT.
 
 ## Backup pessoal no Repertório do Encontro
 
-Em Configurações, informe o endereço HTTPS de uma instância de confiança e o token fornecido pelo responsável. Use **Conectar e sincronizar**. O endereço permanece salvo. O token fica no sessionStorage da aba e é removido ao desconectar. Ao abrir uma nova sessão ou renovar o token no servidor, conecte novamente. Use apenas extensões e add-ons confiáveis no mesmo navegador.
+Em Configurações, informe o endereço HTTPS de uma instância de confiança e o token fornecido pelo responsável. Use **Conectar e sincronizar**. O endereço e o token ficam no localStorage deste navegador até desconectar. Ao renovar o token no servidor, conecte novamente. Use apenas extensões e add-ons confiáveis no mesmo navegador.
 
 Todos os dispositivos ligados à mesma instância compartilham uma coleção. A sincronização ocorre ao conectar, após mudanças, ao voltar à aba ou à rede e a cada 30 segundos enquanto a aba está visível. Confira o estado do backup antes de fechar a aba ou limpar o navegador. Reabra a página para recarregar preferências que já estavam em uso.
 
