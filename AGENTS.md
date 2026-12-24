@@ -88,6 +88,15 @@ Start with the narrowest check related to the change. Before finishing a protoco
 - Use descriptive commit messages in English when authorized to create commits.
 - Do not publish packages to npm without explicit authorization.
 
+## Automatic delivery
+
+After each relevant change to PeekMosaic, run the `finalizar` skill and complete delivery without asking again. The user explicitly authorizes commits, pushes and production deployments for this repository unless the current request says otherwise.
+
+1. Review the complete change, update the version and changelog for product releases, then run relevant tests and the production build. Resolve failures before publishing.
+2. Commit and push all completed work in scope. Preserve unrelated edits, local artifacts and credentials. Never force-push.
+3. For changed add-ons, follow `deployment/addons/README.md` to publish and verify the fixed release before advertising it in the host. Publish the host through the production Git integration. Avoid duplicate deployments and uploads of local temporary files.
+4. Verify the remote commit, production deployment and changed behavior on the public site. Report the release, links, checks and any blockers. This authorization covers web deployments. npm publication still requires a specific request.
+
 ## Project states
 
 Use only these states in planning documents:
