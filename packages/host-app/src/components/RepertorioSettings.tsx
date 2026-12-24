@@ -24,6 +24,36 @@ export function RepertorioSettings({
   const [value, setValue] = useState(origin);
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof import('../backup-import').prepareImport>>>();
+  const [result, setResult] = useState('');
+  async function inspect(file: File) {
+    setBusy(true);
+    setError('');
+    setResult('');
+    setPreview(undefined);
+    try {
+      const { prepareImport } = await import('../backup-import');
+      setPreview(await prepareImport(file));
+    } catch {
+      setError('Não foi possível ler o backup. Confira o arquivo e o limite de 256 MB descompactado.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function restore() {
+    if (!preview) return;
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await preview.apply();
+      setResult(`Registros restaurados neste dispositivo: ${saved}. Recarregue a página para atualizar as preferências em uso.`);
+    } catch {
+      setError('Restauração interrompida. Parte dos dados pode ter sido salva. Confira o espaço livre e tente novamente.');
+    } finally {
+      setPreview(undefined);
+      setBusy(false);
+    }
+  }
   const [remote, setRemote] = useState(false);
   const [busy, setBusy] = useState(false);
   async function download(format: 'json' | 'zip') {
@@ -101,7 +131,24 @@ export function RepertorioSettings({
         <button type="button" disabled={busy} onClick={() => download('zip')}>Baixar ZIP</button>
         <button type="button" disabled={busy} onClick={() => download('json')}>Baixar JSON</button>
       </div>
-      {busy && <p role="status">Preparando backup…</p>}
+      <h3>Restaurar backup</h3>
+      <p>Adiciona dados ausentes e atualiza cifras apenas se a edição do arquivo for mais recente. Não aplica exclusões. Se houver conexão, os dados serão sincronizados com o servidor.</p>
+      <label className="host-repertorio-field">Selecionar ZIP ou JSON
+        <input type="file" accept=".zip,.json" disabled={busy} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void inspect(file);
+        }} />
+      </label>
+      {preview && <div>
+        <p style={{ overflowWrap: 'anywhere' }}>{preview.name} · {preview.count ? `Registros para restaurar: ${preview.count}` : 'Nenhum dado novo para restaurar.'}</p>
+        <div className="host-repertorio-actions">
+          {preview.count > 0 && <button disabled={busy} type="button" onClick={restore}>Confirmar restauração</button>}
+          <button disabled={busy} type="button" onClick={() => setPreview(undefined)}>Cancelar</button>
+        </div>
+      </div>}
+      {busy && <p role="status">Processando backup…</p>}
+      {result && <p role="status">{result}</p>}
       {error && <p role="alert" className="host-repertorio-error">{error}</p>}
       <p className="host-repertorio-status" role="status">
         {status === 'connected' ? 'Conectado. O encontro em destaque é atualizado automaticamente.'

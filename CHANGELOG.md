@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.41.0] - 2026-12-24
+
+- Restores personal ZIP and JSON backups in Settings with a preview and confirmation. Keeps existing preferences, skips deletions and imports only newer revisions of existing drafts.
+
 ## [1.40.0] - 2026-12-24
 
 - Adds authenticated sync and personal backup downloads in JSON and ZIP from local storage or the server.

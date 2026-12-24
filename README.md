@@ -226,3 +226,5 @@ Entram as edições com texto e checksum originais do rascunho, favoritos por UR
 Cada registro conserva a alteração mais recente. Empates e preferências antigas sem data favorecem o servidor. Exclusões sincronizadas também têm data. Mantenha os relógios dos dispositivos ajustados. A cópia representa o estado atual e não mantém histórico de revisões.
 
 Em **Baixar backup**, escolha este dispositivo ou o servidor autenticado. O ZIP contém o mesmo JSON com registros por chave e partes de áudio em Base64. A cópia local funciona sem conexão. Guarde o arquivo em local seguro, pois ele não tem senha.
+
+Em **Restaurar backup**, selecione o ZIP original ou o JSON (até 256 MB descompactado), confira a quantidade de registros e confirme. A restauração adiciona dados ausentes, mantém preferências existentes e só substitui uma cifra editada por uma revisão mais recente. Exclusões do arquivo são ignoradas. Se estiver conectado, a sincronização automática continua ativa.

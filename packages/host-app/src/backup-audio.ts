@@ -33,7 +33,7 @@ export async function audioSnapshot() {
   return { value, upload };
 }
 
-export async function restoreAudio(exchange: Exchange, value: string | null, before: string | null, signal: AbortSignal) {
+export async function decodeAudio(exchange: Exchange, value: string | null) {
   let config: BrandAudioConfig | null = null;
   if (value !== null) {
     const { id, parts, fileName, cues, duration } = JSON.parse(value);
@@ -51,6 +51,11 @@ export async function restoreAudio(exchange: Exchange, value: string | null, bef
     if (await fingerprint(audio) !== id) throw new Error('Áudio incompleto.');
     config = { audio, fileName, cues, duration };
   }
+  return config;
+}
+
+export async function restoreAudio(exchange: Exchange, value: string | null, before: string | null, signal: AbortSignal) {
+  const config = await decodeAudio(exchange, value);
   if (((await audioSnapshot())?.value ?? null) !== before) return false;
   signal.throwIfAborted();
   await saveBrandAudio(config);
