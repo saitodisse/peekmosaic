@@ -243,6 +243,10 @@ export function lastRankingLink(origin: string) {
 
 async function requestMeeting(base: string, path: string, options: RequestInit) {
   const response = await fetch(new URL(path, base), options);
+  if (response.status === 404 && path.startsWith('/api/v1/integration/meetings/')) {
+    const body = await response.json().catch(() => null);
+    if (body?.error?.code === 'MEETING_NOT_FOUND') return null;
+  }
   if (response.status === 503) {
     const body = await response.json().catch(() => null);
     if (body?.error?.code === "INTEGRATION_DISABLED") {

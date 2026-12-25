@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.47.0] - 2026-12-25
+
+- O controle do encontro permite encerrar a sessão para todos com confirmação. O QR Code e a indicação de conexão saem da tela quando o encontro termina pelo controle ou pelo painel.
+
 ## [1.46.0] - 2026-12-25
 
 - O cabeçalho indica a conexão com o encontro em todas as páginas. O ponto pulsa enquanto o encontro responde e para quando a conexão cai.

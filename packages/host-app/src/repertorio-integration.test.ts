@@ -71,6 +71,15 @@ describe('Repertório integration', () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe(`${local}/api/v1/integration/meetings/invite-code`);
   });
 
+  it('recognizes an ended invite without treating a network failure as closure', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({ error: { code: 'MEETING_NOT_FOUND' } }, { status: 404 }))
+      .mockRejectedValueOnce(new Error('offline'));
+    vi.stubGlobal('fetch', request);
+    await expect(fetchMeetingFromInvite(origin + '/e/invite')).resolves.toBeNull();
+    await expect(fetchMeetingFromInvite(origin + '/e/invite')).rejects.toThrow('offline');
+  });
+
   it('rejects links that leave the configured instance', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       meeting: {

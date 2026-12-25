@@ -3741,3 +3741,25 @@ button.host-meeting-invite-preview,
   .host-connection-dot[data-connected="true"] { animation: host-recording 1.6s ease-in-out infinite; }
 }
 @keyframes host-recording { 50% { opacity: .42; } }
+
+.host-meeting-ranking-sync .host-end-meeting {
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border: 1px solid currentColor;
+  border-radius: .625rem;
+  background: var(--pm-surface);
+  color: var(--pm-primary);
+  cursor: pointer;
+}
+.host-end-meeting:hover:enabled { text-decoration: underline; }
+.host-return-featured {
+  display: block;
+  min-height: 44px;
+  margin-block: 1rem;
+  padding-inline: 1rem;
+  border: none;
+  border-radius: .625rem;
+  background: var(--pm-primary);
+  color: var(--pm-primary-text);
+  cursor: pointer;
+}

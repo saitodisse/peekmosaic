@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { INVITE_KEY, readRepertorioOrigin } from '../repertorio-integration';
 import { ROUTES } from '../router';
@@ -55,7 +55,11 @@ export function useMeetingInvite(route: string) {
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, [route]);
 
-  return [invite, () => setInvite(null)] as const;
+  const clearInvite = useCallback(() => {
+    setInvite(null);
+    try { localStorage.removeItem(INVITE_KEY); } catch { /* Session only. */ }
+  }, []);
+  return [invite, clearInvite] as const;
 }
 
 export interface MeetingQrLink {

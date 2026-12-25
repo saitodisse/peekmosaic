@@ -71,6 +71,7 @@ function UnknownButton({ marked, toggle }: { marked: boolean; toggle: () => void
 
 type MeetingProps = {
   meeting: FeaturedMeeting;
+  onEnded?: () => void;
   onConnection?: (connected: boolean | undefined) => void;
   route: string;
   findChart: FindChart;
@@ -83,7 +84,7 @@ type MeetingProps = {
 export function MeetingRankingPage(props: MeetingProps) {
   const origin = new URL(props.meeting.rankingApiUrl).origin;
   const readCode = new URL(props.meeting.rankingUrl).pathname.match(/^\/r\/([a-zA-Z0-9_-]{20,40})$/)?.[1];
-  const { onConnection } = props;
+  const { onConnection, onEnded } = props;
   const revision = useRef<string | undefined>(undefined);
   const frame = useRef<HTMLIFrameElement>(null);
   const [round, setRound] = useState<number>();
@@ -100,6 +101,10 @@ export function MeetingRankingPage(props: MeetingProps) {
     function receive(event: MessageEvent) {
       if (event.origin !== origin || !frame.current || event.source !== frame.current.contentWindow) return;
       const data = event.data;
+      if (data?.type === 'repertorio-ended') {
+        onEnded?.();
+        return;
+      }
       if (data?.type !== 'repertorio-live') return;
       if (Number.isSafeInteger(data.round)) setRound(data.round);
       watch();
@@ -122,7 +127,7 @@ export function MeetingRankingPage(props: MeetingProps) {
       onConnection?.(undefined);
       window.removeEventListener('message', receive);
     };
-  }, [origin, readCode, onConnection]);
+  }, [origin, readCode, onConnection, onEnded]);
   return <>
     <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} round={round} active={visible} />
     {readCode && <iframe ref={frame} title="Votação ao vivo" aria-hidden={!visible} tabIndex={visible ? 0 : -1}
@@ -131,7 +136,7 @@ export function MeetingRankingPage(props: MeetingProps) {
   </>;
 }
 
-function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr, refresh, round, active }: MeetingProps & { refresh: number; round?: number; active: boolean }) {
+function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr, refresh, round, active }: MeetingProps & { refresh: number; round?: number; active: boolean }) {
   const [items, setItems] = useState<RankingItem[]>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -182,8 +187,9 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
     return () => window.clearTimeout(timer);
   }, [liveStatus]);
 
-  async function startLive(action: 'round' | 'start') {
-    if (!round || sending || active) return;
+  async function sendLive(action: 'round' | 'start' | 'end') {
+    if (!round || sending || (active && action !== 'end')) return;
+    if (action === 'end' && !window.confirm(`Encerrar “${meeting.name}” para todos? Os links serão desativados e o histórico ficará em Arquivados.`)) return;
     setSending(true);
     setLiveStatus('');
     try {
@@ -195,6 +201,10 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
       const result = await response.json();
       if (!response.ok) {
         setLiveStatus(result.error?.message ?? 'Não foi possível iniciar. Confira a conexão com o encontro.');
+        return;
+      }
+      if (action === 'end') {
+        onEnded?.();
         return;
       }
       setLiveStatus(action === 'round' ? `Rodada ${result.round} de escolhas iniciada.` : 'Votação iniciada.');
@@ -526,13 +536,16 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
           </div>
           <div className="host-meeting-ranking-sync">
             <div className="host-meeting-live-actions">
-              <button type="button" disabled={sending || active || !round} onClick={() => void startLive('round')}>
+              <button type="button" disabled={sending || active || !round} onClick={() => void sendLive('round')}>
                 Nova rodada de escolhas
               </button>
-              <button type="button" disabled={sending || active || !round} onClick={() => void startLive('start')}>
+              <button type="button" disabled={sending || active || !round} onClick={() => void sendLive('start')}>
                 Votar na próxima música
               </button>
             </div>
+            <button type="button" className="host-end-meeting" disabled={sending || !round} onClick={() => void sendLive('end')}>
+              Encerrar encontro
+            </button>
             <span className="host-meeting-live-status" aria-live="polite">
               {sending ? 'Enviando…' : !round ? 'Conectando ao encontro…' : active ? '' : liveStatus}
             </span>
