@@ -1445,7 +1445,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         )}
       </main>
 
-      {meetingQr && !showingMeeting && <MeetingInvite link={meetingQr} />}
+      {meetingQr && !showingMeeting && <MeetingInvite link={meetingQr} expandable />}
     </div>
   );
 }

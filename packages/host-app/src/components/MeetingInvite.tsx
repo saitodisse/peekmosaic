@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { INVITE_KEY, readRepertorioOrigin } from '../repertorio-integration';
 import { ROUTES } from '../router';
@@ -63,12 +63,32 @@ export interface MeetingQrLink {
   label: string;
 }
 
-export function MeetingInvite({ link, inline = false }: { link: MeetingQrLink; inline?: boolean }) {
+export function MeetingInvite({ link, inline = false, expandable = false }: {
+  link: MeetingQrLink;
+  inline?: boolean;
+  expandable?: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const qr = <QRCodeSVG value={link.url} size={128} level="M" marginSize={4} aria-hidden="true" />;
   return (
     <aside className={`host-meeting-invite${inline ? ' host-meeting-invite-inline' : ''}`} aria-label={link.label}>
-      <a className="host-meeting-invite-preview" href={link.url} target="_blank" rel="noreferrer" aria-label={link.label}>
-        <QRCodeSVG value={link.url} size={128} level="M" marginSize={4} aria-hidden="true" />
-      </a>
+      {expandable ? (
+        <>
+          <button type="button" className="host-meeting-invite-preview" aria-label="Ampliar QR Code do convite"
+            onClick={() => dialog.current?.showModal()}>
+            {qr}
+          </button>
+          <dialog ref={dialog} className="host-invite-fullscreen" aria-label={link.label}>
+            <button type="button" aria-label="Fechar QR Code" onClick={() => dialog.current?.close()}>
+              {qr}
+            </button>
+          </dialog>
+        </>
+      ) : (
+        <a className="host-meeting-invite-preview" href={link.url} target="_blank" rel="noreferrer" aria-label={link.label}>
+          {qr}
+        </a>
+      )}
     </aside>
   );
 }

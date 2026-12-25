@@ -3685,3 +3685,33 @@ a { color: var(--pm-link); }
   pointer-events: none;
 }
 .host-live-screen[data-active="true"] { visibility: visible; pointer-events: auto; }
+
+button.host-meeting-invite-preview,
+.host-invite-fullscreen,
+.host-invite-fullscreen button {
+  padding: 0;
+  border: 0;
+  background: white;
+  cursor: zoom-in;
+}
+
+.host-invite-fullscreen {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+
+.host-invite-fullscreen button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  cursor: zoom-out;
+}
+
+.host-invite-fullscreen svg {
+  width: 100vmin;
+  height: 100vmin;
+  max-height: 100dvh;
+}
