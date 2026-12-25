@@ -281,7 +281,7 @@ it('syncs votes and all charts once per live change, missing charts first', asyn
     const notify = (revision: number, id = 'a') => act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
         source: container.querySelector('iframe')!.contentWindow, origin,
-        data: { type: 'repertorio-live', revision, id },
+        data: { type: 'repertorio-live', revision, id, round: 3 },
       }));
     });
     await notify(1);
@@ -292,6 +292,13 @@ it('syncs votes and all charts once per live change, missing charts first', asyn
     expect(localStorage.getItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl)).toContain('Maria');
     await notify(2, 'b');
     expect(remote.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(6);
+    const controls = container.querySelectorAll<HTMLButtonElement>('.host-meeting-live-actions button');
+    for (const button of controls) await act(async () => button.click());
+    const commands = remote.mock.calls.filter(([url]) => url === meeting.rankingApiUrl + '/live');
+    expect(commands.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { action: 'round', round: 3 }, { action: 'start', round: 3 },
+    ]);
+    expect(new Headers(commands[0][1]?.headers).get('Authorization')).toBe('Bearer ' + token);
     const select = (id: string) => act(async () => root.render(
       <MeetingRankingPage meeting={meeting} route={'/meeting/' + id} findChart={async () => null} viewer={{}} />
     ));

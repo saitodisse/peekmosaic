@@ -84,6 +84,7 @@ export function MeetingRankingPage(props: MeetingProps) {
   const readCode = new URL(props.meeting.rankingUrl).pathname.match(/^\/r\/([a-zA-Z0-9_-]{20,40})$/)?.[1];
   const revision = useRef<string | undefined>(undefined);
   const frame = useRef<HTMLIFrameElement>(null);
+  const [round, setRound] = useState<number>();
   const [visible, show] = useState(false);
   const [refresh, update] = useState(0);
   useEffect(() => {
@@ -92,6 +93,7 @@ export function MeetingRankingPage(props: MeetingProps) {
       if (event.origin !== origin || !frame.current || event.source !== frame.current.contentWindow) return;
       const data = event.data;
       if (data?.type !== 'repertorio-live') return;
+      if (Number.isSafeInteger(data.round)) setRound(data.round);
       show(data.active === true);
       const snapshot = JSON.stringify([data.revision, data.round, data.id, data.active, data.playedAt]);
       if (revision.current !== undefined && snapshot !== revision.current) update(n => n + 1);
@@ -108,14 +110,14 @@ export function MeetingRankingPage(props: MeetingProps) {
     return () => window.removeEventListener('message', receive);
   }, [origin, readCode]);
   return <>
-    <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} />
+    <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} round={round} active={visible} />
     {readCode && <iframe ref={frame} title="Votação ao vivo" aria-hidden={!visible} tabIndex={visible ? 0 : -1}
       className="host-live-screen" data-active={visible} referrerPolicy="no-referrer"
       src={origin + '/live/' + readCode + '?origin=' + encodeURIComponent(location.origin)} />}
   </>;
 }
 
-function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr, refresh }: MeetingProps & { refresh: number }) {
+function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr, refresh, round, active }: MeetingProps & { refresh: number; round?: number; active: boolean }) {
   const [items, setItems] = useState<RankingItem[]>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -157,6 +159,31 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
   }, [showRankingQr]);
   const repertorioOrigin = new URL(meeting.rankingApiUrl).origin;
   const localConductor = localRepertorioOrigin() === repertorioOrigin && window.location.port === '5280';
+
+  const [sending, setSending] = useState(false);
+  const [liveStatus, setLiveStatus] = useState('');
+  async function startLive(action: 'round' | 'start') {
+    if (!round || sending || active) return;
+    setSending(true);
+    setLiveStatus('');
+    try {
+      const options = integrationOptions(repertorioOrigin, AbortSignal.timeout(10000));
+      const response = await fetch(meeting.rankingApiUrl + '/live', {
+        ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, round }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setLiveStatus(result.error?.message ?? 'Não foi possível iniciar. Confira a conexão com o encontro.');
+        return;
+      }
+      setLiveStatus(action === 'round' ? `Rodada ${result.round} de escolhas iniciada.` : 'Votação iniciada.');
+    } catch {
+      setLiveStatus('Sem resposta do encontro. Confira o painel antes de tentar novamente.');
+    } finally {
+      setSending(false);
+    }
+  }
 
   const writeConductor = useCallback(async (songId: string, update: { transpose: number } | { playing: true }) => {
     try {
@@ -478,13 +505,20 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
             }} /> Mostrar quem votou</label>
           </div>
           <div className="host-meeting-ranking-sync">
+            <div className="host-meeting-live-actions">
+              <button type="button" disabled={sending || active || !round} onClick={() => void startLive('round')}>
+                Nova rodada de escolhas
+              </button>
+              <button type="button" disabled={sending || active || !round} onClick={() => void startLive('start')}>
+                Votar na próxima música
+              </button>
+            </div>
+            <span className="host-meeting-live-status" aria-live="polite">
+              {sending ? 'Enviando…' : !round ? 'Conectando ao encontro…' : active ? "" : liveStatus}
+            </span>
             <a href={`${repertorioOrigin}/admin`} target="_blank" rel="noopener noreferrer">
               Administrar repertório ↗
             </a>
-            <button type="button" className="host-meeting-unknown" onClick={() => {
-              const url = repertorioOrigin + '/admin/encontros/' + encodeURIComponent(meeting.id) + '#ao-vivo';
-              window.open(url, '_blank', 'popup,noopener,noreferrer,width=580,height=830');
-            }}>Votar na próxima música</button>
             {voterConnection}
           </div>
         </header>
