@@ -18,6 +18,7 @@ interface HeaderProps {
   activePage?: 'home' | 'favorites' | 'settings' | 'meeting';
   searchLabel?: string;
   brandAudio?: BrandAudioConfig | null;
+  meetingOffline?: boolean;
   featuredMeeting?: FeaturedMeeting | null;
   onSearchValueChange: (value: string) => void;
   onSearch: (value: string) => void;
@@ -34,6 +35,7 @@ export function Header({
   activePage,
   searchLabel = "Buscar música ou artista",
   brandAudio,
+  meetingOffline,
   featuredMeeting,
   onSearchValueChange,
   onSearch,
@@ -149,9 +151,13 @@ export function Header({
 
         <div className="host-header-actions">
           <nav aria-label="Navegação principal" className="host-header-nav">
-            {featuredMeeting && <Link className="host-header-link host-header-featured" to={ROUTES.meeting} aria-current={activePage === 'meeting' ? 'page' : undefined}
-              aria-label={`Ranking do encontro: ${featuredMeeting.name}`} title={featuredMeeting.name}>
-              Encontro
+            {featuredMeeting ? <Link className="host-header-link host-header-featured" to={ROUTES.meeting} aria-current={activePage === 'meeting' ? 'page' : undefined}
+              aria-label={`Ranking do encontro: ${featuredMeeting.name}`} title={meetingOffline ? 'Desconectado do encontro' : 'Conectado a ' + featuredMeeting.name}>
+              <span className="host-connection-dot" data-connected={!meetingOffline} aria-hidden="true" />
+              {meetingOffline ? 'Desconectado' : 'Encontro'}
+            </Link> : <Link className="host-header-link" to={ROUTES.settings} title="Configurar conexão com o Repertório">
+              <span className="host-connection-dot" aria-hidden="true" />
+              {meetingOffline ? 'Desconectado' : 'Sem encontro'}
             </Link>}
             <Link to={ROUTES.home} className="host-header-link" aria-current={activePage === 'home' ? 'page' : undefined}>Início</Link>
             <GuitarTuner />

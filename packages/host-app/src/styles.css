@@ -3724,3 +3724,20 @@ button.host-meeting-invite-preview,
   height: 100vmin;
   max-height: 100dvh;
 }
+
+.host-connection-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-inline: 3px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px currentColor;
+}
+.host-connection-dot[data-connected="true"] {
+  background: #f33237;
+  box-shadow: 0 0 0 1.5px white, 0 0 0 4px rgb(243 50 55 / 20%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .host-connection-dot[data-connected="true"] { animation: host-recording 1.6s ease-in-out infinite; }
+}
+@keyframes host-recording { 50% { opacity: .42; } }

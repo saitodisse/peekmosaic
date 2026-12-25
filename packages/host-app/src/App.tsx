@@ -185,6 +185,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     try { localStorage.setItem('peekmosaic:meeting-qr', enabled ? 'on' : 'off'); markChange('peekmosaic:meeting-qr'); } catch { /* Apply for this session. */ }
   };
   const [featuredMeeting, setFeaturedMeeting] = useState<FeaturedMeeting | null>(null);
+  const [liveConnected, setLiveConnected] = useState<boolean>();
   const [repertorioStatus, setRepertorioStatus] = useState<'idle' | 'connected' | 'unavailable' | 'invalid'>('idle');
   const brandAudioWriteRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
@@ -213,9 +214,10 @@ export function App({ importAddonModule }: AppProps = {}) {
       const controller = new AbortController();
       currentRequest = controller;
       try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
         const meeting = selectedInvite
-          ? await fetchMeetingFromInvite(selectedInvite, controller.signal)
-          : await fetchFeaturedMeeting(repertorioOrigin, controller.signal);
+          ? await fetchMeetingFromInvite(selectedInvite, signal)
+          : await fetchFeaturedMeeting(repertorioOrigin, signal);
         if (!stopped) {
           try {
             if (meeting) localStorage.setItem(RANKING_KEY, meeting.rankingUrl);
@@ -236,8 +238,17 @@ export function App({ importAddonModule }: AppProps = {}) {
     void refresh();
     const interval = window.setInterval(() => void refresh(), 30_000);
     const onVisibility = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const disconnected = () => {
+      currentRequest?.abort();
+      currentRequest = undefined;
+      setRepertorioStatus('unavailable');
+    };
+    window.addEventListener('offline', disconnected);
+    window.addEventListener('online', onVisibility);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      window.removeEventListener('offline', disconnected);
+      window.removeEventListener('online', onVisibility);
       stopped = true;
       currentRequest?.abort();
       window.clearInterval(interval);
@@ -1258,6 +1269,8 @@ export function App({ importAddonModule }: AppProps = {}) {
         searchLabel={showingArtistRanking ? 'Filtrar artistas no ranking' : undefined}
         brandAudio={resetting ? null : brandAudio || null}
         featuredMeeting={featuredMeeting}
+        meetingOffline={repertorioStatus === 'unavailable' || repertorioStatus === 'invalid'
+          || (showingMeeting && liveConnected === false)}
         onSearchValueChange={setSearchInput}
         onSearch={(value) => {
           if (showingArtistRanking) void setSearchUrl({ q: value.trim() || null });
@@ -1392,7 +1405,7 @@ export function App({ importAddonModule }: AppProps = {}) {
           <FavoritesPage viewProvider={contentViewProvider} results={searchResults} fetchResource={fetchResource}
             ready={installationsReady} onArtistSearch={(artist) => runSearch(artist, artist)} />
         ) : showingMeeting ? (
-          featuredMeeting ? <MeetingRankingPage key={featuredMeeting.rankingApiUrl} meeting={featuredMeeting} route={route}
+          featuredMeeting ? <MeetingRankingPage onConnection={setLiveConnected} key={featuredMeeting.rankingApiUrl} meeting={featuredMeeting} route={route}
             findChart={findRankedChart} resolvePreferredVersion={resolvePreferredVersion} drafts={drafts} meetingQr={meetingQr} viewer={{
               fetchResource, fetchLocalResource, viewProvider: contentViewProvider, viewAddon: contentViewAddon,
               editorProvider: contentEditorProvider, editRequested: edit === '1',

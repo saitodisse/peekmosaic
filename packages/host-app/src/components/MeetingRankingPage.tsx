@@ -71,6 +71,7 @@ function UnknownButton({ marked, toggle }: { marked: boolean; toggle: () => void
 
 type MeetingProps = {
   meeting: FeaturedMeeting;
+  onConnection?: (connected: boolean | undefined) => void;
   route: string;
   findChart: FindChart;
   resolvePreferredVersion?: ResolvePreferredVersion;
@@ -82,6 +83,7 @@ type MeetingProps = {
 export function MeetingRankingPage(props: MeetingProps) {
   const origin = new URL(props.meeting.rankingApiUrl).origin;
   const readCode = new URL(props.meeting.rankingUrl).pathname.match(/^\/r\/([a-zA-Z0-9_-]{20,40})$/)?.[1];
+  const { onConnection } = props;
   const revision = useRef<string | undefined>(undefined);
   const frame = useRef<HTMLIFrameElement>(null);
   const [round, setRound] = useState<number>();
@@ -89,11 +91,19 @@ export function MeetingRankingPage(props: MeetingProps) {
   const [refresh, update] = useState(0);
   useEffect(() => {
     if (!readCode) return;
+    let timer: number;
+    function watch() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => onConnection?.(false), 9000);
+    }
+    watch();
     function receive(event: MessageEvent) {
       if (event.origin !== origin || !frame.current || event.source !== frame.current.contentWindow) return;
       const data = event.data;
       if (data?.type !== 'repertorio-live') return;
       if (Number.isSafeInteger(data.round)) setRound(data.round);
+      watch();
+      onConnection?.(true);
       show(data.active === true);
       const snapshot = JSON.stringify([data.revision, data.round, data.id, data.active, data.playedAt]);
       if (revision.current !== undefined && snapshot !== revision.current) update(n => n + 1);
@@ -107,8 +117,12 @@ export function MeetingRankingPage(props: MeetingProps) {
       navigate(meetingSongRoute(data.winner));
     }
     window.addEventListener('message', receive);
-    return () => window.removeEventListener('message', receive);
-  }, [origin, readCode]);
+    return () => {
+      window.clearTimeout(timer);
+      onConnection?.(undefined);
+      window.removeEventListener('message', receive);
+    };
+  }, [origin, readCode, onConnection]);
   return <>
     <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} round={round} active={visible} />
     {readCode && <iframe ref={frame} title="Votação ao vivo" aria-hidden={!visible} tabIndex={visible ? 0 : -1}
