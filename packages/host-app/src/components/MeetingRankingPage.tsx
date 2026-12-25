@@ -136,6 +136,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
   const transposeTimers = useRef(new Map<string, number>());
   const queuedTranspose = useRef(new Map<string, number>());
   const transposeWrites = useRef(Promise.resolve());
+  const [playbackFailed, setPlaybackFailed] = useState(false);
   const playbackWrites = useRef(Promise.resolve());
   const lyricsSources = useRef({ findChart, drafts, fetchLocalResource: viewer.fetchLocalResource, viewProvider: viewer.viewProvider });
   useEffect(() => {
@@ -407,13 +408,32 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
   }, [items, localReady, localConductor, meeting.rankingApiUrl, playingSongId, repertorioOrigin, findChart]);
 
   useEffect(() => {
-    if (!localConductor || !playingSongId) return;
+    setPlaybackFailed(false);
+    if (!playingSongId) return;
+    const useToken = Boolean(readRepertorioToken(repertorioOrigin));
+    if (!useToken && !localConductor) return;
     let superseded = false;
     playbackWrites.current = playbackWrites.current.then(async () => {
-      if (!superseded) await writeConductor(playingSongId, { playing: true });
+      if (superseded) return;
+      try {
+        let ok: boolean;
+        if (useToken) {
+          const options = integrationOptions(repertorioOrigin, AbortSignal.timeout(10000));
+          const response = await fetch(meeting.rankingApiUrl + '/playback', {
+            ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ songId: playingSongId }),
+          });
+          ok = response.ok;
+        } else {
+          ok = await writeConductor(playingSongId, { playing: true });
+        }
+        if (!superseded) setPlaybackFailed(!ok);
+      } catch {
+        if (!superseded) setPlaybackFailed(true);
+      }
     });
     return () => { superseded = true; };
-  }, [localConductor, playingSongId, voters, writeConductor]);
+  }, [localConductor, meeting.rankingApiUrl, playingSongId, repertorioOrigin, writeConductor]);
   const previous = index > 0 ? items?.slice(0, index).reverse().find((item) => !unknown.has(item.songId)) : undefined;
   const next = index >= 0 ? items?.slice(index + 1).find((item) => !unknown.has(item.songId)) : undefined;
 
@@ -531,6 +551,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
         <strong className="host-meeting-score">{song.points} <small>pontos</small></strong>
         {voters && renderVoters(song.songId)}
         {voterConnection}
+        {playbackFailed && <span role="alert">Não foi possível sincronizar a música com os convidados.</span>}
         {transposeStatus?.songId === song.songId && (
           <div role="status">
             {transposeStatus.text}

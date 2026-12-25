@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.44.7] - 2026-12-24
+
+- Ao abrir uma música do ranking com o Repertório conectado por token, os convidados que acompanham a leitura seguem a seleção também em produção.
+
 ## [1.44.6] - 2026-12-24
 
 - O cabeçalho de leitura ocupa menos altura no celular e no computador para deixar mais linhas da cifra visíveis.

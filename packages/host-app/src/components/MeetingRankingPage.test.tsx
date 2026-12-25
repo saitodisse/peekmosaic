@@ -293,6 +293,15 @@ it('syncs votes and all charts once per live change, missing charts first', asyn
     expect(localStorage.getItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl)).toContain('Maria');
     await notify(2, 'b');
     expect(remote.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(6);
+    const select = (id: string) => act(async () => root.render(
+      <MeetingRankingPage meeting={meeting} route={'/meeting/' + id} findChart={async () => null} viewer={{}} />
+    ));
+    await select('0');
+    await select('1');
+    const playback = remote.mock.calls.filter(([url]) => url === meeting.rankingApiUrl + '/playback');
+    expect(playback.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ songId: '0' }, { songId: '1' }]);
+    expect(playback[0][1]?.method).toBe('POST');
+    expect(new Headers(playback[0][1]?.headers).get('Authorization')).toBe('Bearer ' + token);
   } finally {
     container.remove();
     await act(async () => root.unmount());
