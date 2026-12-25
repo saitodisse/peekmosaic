@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.44.9] - 2026-12-24
+
+- Na página do encontro, tocar no QR Code do convite amplia o código sem abrir o link.
+
 ## [1.44.8] - 2026-12-24
 
 - O QR Code flutuante do convite abre em tela cheia ao tocar e fecha com outro toque ou Esc.

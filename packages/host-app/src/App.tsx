@@ -396,7 +396,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const showingFavorites = route === ROUTES.favorites;
   const showingMeeting = route === ROUTES.meeting || route.startsWith(`${ROUTES.meeting}/`);
   const meetingQr = showMeetingQr
-    ? inviteUrl ? { url: inviteUrl, label: 'QR Code do convite' }
+    ? inviteUrl ? { url: inviteUrl, label: 'QR Code do convite', expandable: true }
       : featuredMeeting && showingMeeting ? { url: featuredMeeting.rankingUrl, label: 'QR Code do ranking' }
         : undefined
     : undefined;
@@ -1445,7 +1445,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         )}
       </main>
 
-      {meetingQr && !showingMeeting && <MeetingInvite link={meetingQr} expandable />}
+      {meetingQr && !showingMeeting && <MeetingInvite link={meetingQr} />}
     </div>
   );
 }

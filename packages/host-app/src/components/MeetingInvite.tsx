@@ -61,18 +61,18 @@ export function useMeetingInvite(route: string) {
 export interface MeetingQrLink {
   url: string;
   label: string;
+  expandable?: boolean;
 }
 
-export function MeetingInvite({ link, inline = false, expandable = false }: {
+export function MeetingInvite({ link, inline = false }: {
   link: MeetingQrLink;
   inline?: boolean;
-  expandable?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const qr = <QRCodeSVG value={link.url} size={128} level="M" marginSize={4} aria-hidden="true" />;
   return (
     <aside className={`host-meeting-invite${inline ? ' host-meeting-invite-inline' : ''}`} aria-label={link.label}>
-      {expandable ? (
+      {link.expandable ? (
         <>
           <button type="button" className="host-meeting-invite-preview" aria-label="Ampliar QR Code do convite"
             onClick={() => dialog.current?.showModal()}>

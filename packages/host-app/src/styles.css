@@ -826,7 +826,7 @@ a { color: var(--pm-link); }
   background: transparent;
 }
 
-.host-reading-status-identity > .host-meeting-invite svg {
+.host-reading-status-identity > .host-meeting-invite .host-meeting-invite-preview > svg {
   width: clamp(4.75rem, 10vw, 8rem);
   height: auto;
 }
