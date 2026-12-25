@@ -449,7 +449,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
     </Link>
   );
 
-  const qr = meetingQr && <MeetingInvite link={meetingQr} />;
+  const qr = route === ROUTES.meeting && meetingQr && <MeetingInvite link={meetingQr} />;
   const markButton = (id: string) => <UnknownButton marked={unknown.has(id)} toggle={() => toggleUnknown(id)} />;
 
   if (error && !items) return (
@@ -565,7 +565,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
     </section>
   );
   return <RankedChart key={song.songId} song={song} versionUrl={selection.versionUrl}
-    findChart={findChart} resolvePreferredVersion={resolvePreferredVersion} viewer={viewer} meetingQr={meetingQr} onMove={move} rankingDetails={rankingDetails} sendTranspose={sendTranspose} />;
+    findChart={findChart} resolvePreferredVersion={resolvePreferredVersion} viewer={viewer} onMove={move} rankingDetails={rankingDetails} sendTranspose={sendTranspose} />;
 }
 
 function MeetingArtistPortrait({ song, findChart }: { song: RankingItem; findChart: FindChart }) {
@@ -595,13 +595,12 @@ function MeetingArtistPortrait({ song, findChart }: { song: RankingItem; findCha
   );
 }
 
-function RankedChart({ song, versionUrl, findChart, resolvePreferredVersion, viewer, meetingQr, onMove, rankingDetails, sendTranspose }: {
+function RankedChart({ song, versionUrl, findChart, resolvePreferredVersion, viewer, onMove, rankingDetails, sendTranspose }: {
   song: RankingItem;
   versionUrl?: string;
   findChart: FindChart;
   resolvePreferredVersion?: ResolvePreferredVersion;
   viewer: ViewerProps;
-  meetingQr?: MeetingQrLink;
   rankingDetails: ReactNode;
   sendTranspose: (songId: string, transpose: number) => void;
   onMove: (direction: -1 | 1) => boolean;
@@ -642,7 +641,6 @@ function RankedChart({ song, versionUrl, findChart, resolvePreferredVersion, vie
 
   if (error || !chart) return (
     <section className="host-meeting-page">
-      {meetingQr && <MeetingInvite link={meetingQr} inline />}
       {rankingDetails}
       <h1>{song.title}</h1>
       {(song.artist?.name || song.artistName) && <p>{song.artist?.name || song.artistName}</p>}
@@ -655,5 +653,5 @@ function RankedChart({ song, versionUrl, findChart, resolvePreferredVersion, vie
   return <SearchResultPage {...viewer} key={contentUrl} contentUrl={contentUrl} result={chart.row} ready
     backRoute={ROUTES.meeting} backLabel="← Voltar ao ranking" onBackToResults={() => navigate(ROUTES.meeting)}
     versionRoute={(url) => meetingSongRoute(song.songId, url)}
-    meetingQr={meetingQr} rankingDetails={rankingDetails} onReadingTranspose={versionUrl || contentUrl !== chart.row.url ? undefined : onReadingTranspose} onMoveBetweenResults={onMove} />;
+    rankingDetails={rankingDetails} onReadingTranspose={versionUrl || contentUrl !== chart.row.url ? undefined : onReadingTranspose} onMoveBetweenResults={onMove} />;
 }

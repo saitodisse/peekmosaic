@@ -813,24 +813,6 @@ a { color: var(--pm-link); }
   gap: .15rem .5rem;
 }
 
-.host-reading-status-identity:has(> .host-meeting-invite) {
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  grid-template-areas: "portrait copy controls qr favorite";
-}
-
-.host-reading-status-identity > .host-meeting-invite {
-  grid-area: qr;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.host-reading-status-identity > .host-meeting-invite .host-meeting-invite-preview > svg {
-  width: clamp(4.75rem, 10vw, 8rem);
-  height: auto;
-}
-
 .host-reading-status-copy {
   grid-area: copy;
   display: grid;
@@ -893,10 +875,6 @@ a { color: var(--pm-link); }
     grid-template-areas: "portrait copy favorite" "controls controls controls";
   }
 
-  .host-reading-status-identity:has(> .host-meeting-invite) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "portrait copy qr favorite" "controls controls controls controls";
-  }
 }
 
 .host-reading-artist-link {

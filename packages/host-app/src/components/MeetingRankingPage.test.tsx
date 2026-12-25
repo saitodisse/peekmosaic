@@ -76,10 +76,9 @@ it('opens ranked charts and follows ranking order across API pages, independentl
     const tabs = [...sidebar.querySelectorAll<HTMLButtonElement>('[role=tab]')];
     expect(tabs.map((tab) => tab.textContent)).toEqual(['Geral', 'Versões', 'Relações do artista', 'Configurações', 'Ranking']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
-    const headerQr = readingStatus.querySelector('.host-meeting-invite-preview');
-    expect(headerQr?.querySelector('svg')).toBeTruthy();
+    expect(readingStatus.querySelector('.host-meeting-invite')).toBeNull();
     await act(async () => tabs[4].click());
-    expect(readingStatus.querySelector('.host-meeting-invite-preview')).toBe(headerQr);
+    expect(readingStatus.querySelector('.host-meeting-invite')).toBeNull();
     expect(container.querySelector('.host-meeting-invite')).toBeNull();
     expect(readingStatus.querySelector('dialog')).toBeNull();
     const summary = sidebar.querySelector('section[aria-label="Resumo da música no ranking"]');
