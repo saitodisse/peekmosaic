@@ -162,6 +162,12 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
 
   const [sending, setSending] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
+  useEffect(() => {
+    if (!liveStatus) return;
+    const timer = window.setTimeout(() => setLiveStatus(''), 8000);
+    return () => window.clearTimeout(timer);
+  }, [liveStatus]);
+
   async function startLive(action: 'round' | 'start') {
     if (!round || sending || active) return;
     setSending(true);
@@ -514,7 +520,7 @@ function MeetingContent({ meeting, route, findChart, resolvePreferredVersion, dr
               </button>
             </div>
             <span className="host-meeting-live-status" aria-live="polite">
-              {sending ? 'Enviando…' : !round ? 'Conectando ao encontro…' : active ? "" : liveStatus}
+              {sending ? 'Enviando…' : !round ? 'Conectando ao encontro…' : active ? '' : liveStatus}
             </span>
             <a href={`${repertorioOrigin}/admin`} target="_blank" rel="noopener noreferrer">
               Administrar repertório ↗
