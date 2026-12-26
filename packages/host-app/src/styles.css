@@ -3137,6 +3137,16 @@ a { color: var(--pm-link); }
   }
 
 }
+.host-home-catalog .host-catalog-card .host-catalog-category button {
+  color: var(--pm-muted);
+  font-size: .75rem;
+  font-weight: 400;
+  text-decoration: none;
+}
+.host-home-catalog .host-catalog-card .host-catalog-category button:is(:hover, :focus-visible) {
+  color: var(--pm-link);
+  text-decoration: underline;
+}
 
 @media (max-width: 360px) {
   .host-home-catalog .host-catalog-card .host-catalog-artwork {

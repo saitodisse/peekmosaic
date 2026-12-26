@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.47.2] - 2026-12-26
+
+- O filtro de gênero nos cards ficou menor e mais discreto, com destaque ao passar o mouse ou navegar pelo teclado.
+
 ## [1.47.1] - 2026-12-26
 
 - Os cards do catálogo ficaram mais estreitos, com fotos maiores. A contagem de versões continua disponível na tabela.
