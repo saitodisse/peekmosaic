@@ -22,7 +22,6 @@ interface CatalogCardProps extends ComponentProps<'li'> {
   song: ReactNode;
   artist?: ReactNode;
   details?: ReactNode;
-  accessory?: ReactNode;
 }
 
 export function CatalogCards({ children }: { children: ReactNode }) {
@@ -33,7 +32,7 @@ export function CatalogCards({ children }: { children: ReactNode }) {
   );
 }
 
-export function CatalogCard({ artwork, song, artist, details, accessory, ...itemProps }: CatalogCardProps) {
+export function CatalogCard({ artwork, song, artist, details, ...itemProps }: CatalogCardProps) {
   return (
     <li className="host-catalog-card" {...itemProps}>
       {artwork}
@@ -42,7 +41,6 @@ export function CatalogCard({ artwork, song, artist, details, accessory, ...item
         {artist}
         {details}
       </div>
-      {accessory}
     </li>
   );
 }

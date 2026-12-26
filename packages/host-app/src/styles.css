@@ -2791,7 +2791,7 @@ a { color: var(--pm-link); }
 .host-catalog-card {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem clamp(0.75rem, 1.5vw, 1.375rem);
   min-height: 7.5rem;
@@ -2878,26 +2878,6 @@ a { color: var(--pm-link); }
 
 .host-catalog-card-text { display: grid; justify-items: start; }
 .host-catalog-versions { white-space: nowrap; }
-.host-catalog-card .host-catalog-versions {
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--pm-catalog-border);
-  border-radius: 7px;
-  background: var(--pm-subtle);
-  font-size: max(14px, 1.0625rem);
-}
-
-.host-home-catalog .host-catalog-card .host-catalog-versions {
-  padding: .25rem .5rem;
-  border-color: var(--pm-border);
-  background: transparent;
-  color: var(--pm-muted);
-  font-size: .875rem;
-  font-weight: 600;
-}
-
-.host-home-catalog .host-catalog-card:is(:focus-visible, :has(:focus-visible)) .host-catalog-versions {
-  color: inherit;
-}
 
 .host-catalog-detail { color: var(--pm-muted); font-size: max(14px, 1.0625rem); overflow-wrap: anywhere; }
 .host-catalog-category button {
@@ -3027,8 +3007,6 @@ a { color: var(--pm-link); }
 
 @media (max-width: 1250px) {
   .host-catalog-card { grid-template-columns: auto minmax(0, 1fr); }
-  .host-catalog-card .host-catalog-artwork { grid-row: span 2; }
-  .host-catalog-card .host-catalog-versions { grid-column: 2; justify-self: start; }
 }
 
 @media (max-width: 850px) {
@@ -3047,18 +3025,18 @@ a { color: var(--pm-link); }
   gap: .5rem;
 }
 
-@container song-catalog (min-width: 34rem) { .host-catalog-grid { --columns: 2; } }
-@container song-catalog (min-width: 51rem) { .host-catalog-grid { --columns: 3; } }
-@container song-catalog (min-width: 68rem) { .host-catalog-grid { --columns: 4; } }
-@container song-catalog (min-width: 85rem) { .host-catalog-grid { --columns: 5; } }
+@container song-catalog (min-width: 28rem) { .host-catalog-grid { --columns: 2; } }
+@container song-catalog (min-width: 42rem) { .host-catalog-grid { --columns: 3; } }
+@container song-catalog (min-width: 56rem) { .host-catalog-grid { --columns: 4; } }
+@container song-catalog (min-width: 70rem) { .host-catalog-grid { --columns: 5; } }
 
 @supports (width: calc(100cqi / 1rem * 1px)) {
-  .host-home-main > .host-search-results .host-catalog-grid { --columns: max(1, round(down, 100cqi / 17rem, 1)); }
+  .host-home-main > .host-search-results .host-catalog-grid { --columns: max(1, round(down, 100cqi / 14rem, 1)); }
 }
 
 .host-home-main .host-catalog-card {
   box-sizing: border-box;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   min-height: 4.5rem;
   gap: .625rem;
   padding: .625rem;
@@ -3066,19 +3044,13 @@ a { color: var(--pm-link); }
 }
 .host-home-main .host-catalog-card .host-catalog-artwork {
   grid-row: auto;
-  inline-size: 3rem;
+  inline-size: 3.85rem;
   font-size: 1.25rem;
   border-radius: .4rem;
 }
 .host-home-main .host-catalog-card .host-catalog-song { font-size: 1rem; line-height: 1.25; }
 .host-home-main .host-catalog-card .host-catalog-detail,
 .host-home-main .host-catalog-card .host-search-artist-filter { font-size: .875rem; }
-.host-home-main .host-catalog-card .host-catalog-versions {
-  grid-column: auto;
-  padding: .25rem .375rem;
-  font-size: .875rem;
-}
-
 .host-home-catalog .host-catalog-card :is(.host-search-artist-filter, .host-catalog-category button) {
   min-height: 1.625rem;
   font-size: .875rem;
@@ -3164,31 +3136,14 @@ a { color: var(--pm-link); }
     font-size: .8125rem;
   }
 
-  .host-home-catalog .host-catalog-card .host-catalog-versions {
-    grid-column: auto;
-    padding: .125rem .1875rem;
-    font-size: .75rem;
-  }
 }
 
 @media (max-width: 360px) {
-  .host-home-catalog .host-catalog-card {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .host-home-catalog .host-catalog-card-text {
-    grid-row: span 2;
-  }
-
   .host-home-catalog .host-catalog-card .host-catalog-artwork {
-    inline-size: 2.5rem;
+    inline-size: 3.3rem;
     justify-self: center;
   }
 
-  .host-home-catalog .host-catalog-card .host-catalog-versions {
-    grid-column: 1;
-    justify-self: center;
-  }
 }
 
 @media (max-width: 600px) {

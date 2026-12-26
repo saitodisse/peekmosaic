@@ -383,6 +383,7 @@ describe('App add-on bootstrap', () => {
     const titles = () => [...container.querySelectorAll('.host-catalog-song')].map((link) => link.textContent);
     const cards = [...container.querySelectorAll<HTMLElement>('.host-catalog-card')];
     expect(cards).toHaveLength(5);
+    expect(container.querySelector('.host-catalog-card .host-catalog-versions')).toBeNull();
     expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
     expect(container.querySelector('.host-artist-hero h1')?.textContent).toBe('Skank');
     expect(container.querySelector('.host-artist-portrait img')?.getAttribute('src')).toBe('https://fixtures.test/skank.jpg');

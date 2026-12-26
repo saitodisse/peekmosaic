@@ -395,7 +395,6 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
                 {renderSongDetails(result)}
                 {!displayFields && result.description && <div className="host-catalog-detail">{truncateDescription(result.description)}</div>}
               </>}
-              accessory={renderVersions(result)}
             />
           ))}
         </CatalogCards>

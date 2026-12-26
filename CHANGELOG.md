@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.47.1] - 2026-12-26
+
+- Os cards do catálogo ficaram mais estreitos, com fotos maiores. A contagem de versões continua disponível na tabela.
+
 ## [1.47.0] - 2026-12-25
 
 - O controle do encontro permite encerrar a sessão para todos com confirmação. O QR Code e a indicação de conexão saem da tela quando o encontro termina pelo controle ou pelo painel.
