@@ -14,7 +14,7 @@ import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
 import { MeetingInvite, useMeetingInvite } from './components/MeetingInvite';
-import { InvalidTokenError, lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
+import { InvalidTokenError, lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, fetchFullRanking, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
@@ -49,6 +49,7 @@ const SEARCH_URL_PARAMS = {
   album: parseAsString.withDefault(''),
   categories: parseAsArrayOf(parseAsString).withDefault([]),
   ranking: parseAsStringLiteral(artistRankings),
+  meetingArtists: parseAsStringLiteral(['1'] as const),
   page: parseAsInteger.withDefault(1),
   size: parseAsNumberLiteral(SEARCH_PAGE_SIZES),
   edit: parseAsStringLiteral(['1'] as const),
@@ -344,7 +345,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const [pendingContractUrls, setPendingContractUrls] = useState<string[]>([]);
   const [searchLimits, setSearchLimits] = useState<Record<string, SearchLimitValue>>({});
   const [searchLanguages, setSearchLanguages] = useState<SearchLanguages>({});
-  const [{ q: searchUrlQuery, artist: searchUrlArtist, album: searchUrlAlbum, categories: selectedCategories, ranking: searchUrlRanking, page: searchUrlPage, size: searchUrlSize, edit }, setSearchUrl] =
+  const [{ meetingArtists, q: searchUrlQuery, artist: searchUrlArtist, album: searchUrlAlbum, categories: selectedCategories, ranking: searchUrlRanking, page: searchUrlPage, size: searchUrlSize, edit }, setSearchUrl] =
     useQueryStates(SEARCH_URL_PARAMS, { history: 'push' });
   const [savedSearchPageSize, setSavedSearchPageSize] = useState(readSearchPageSize);
   const artistRanking = searchUrlArtist.trim() ? searchUrlRanking : null;
@@ -730,13 +731,34 @@ export function App({ importAddonModule }: AppProps = {}) {
     setSearchRefreshKey((key) => key + 1);
   }, []);
 
+  const [artistRoster, setArtistRoster] = useState<{ url: string; names: string; failed?: boolean }>();
+  const rankingUrl = meetingArtists ? featuredMeeting?.rankingApiUrl : undefined;
+  useEffect(() => {
+    if (!rankingUrl) {
+      setArtistRoster(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+    void fetchFullRanking(rankingUrl, signal).then(items => {
+      const names = new Set(items.map(item => normalizeSearchText(item.artist?.name || item.artistName || '')).filter(Boolean));
+      if (!controller.signal.aborted) setArtistRoster({ url: rankingUrl, names: JSON.stringify([...names].sort()) });
+    }).catch(() => {
+      if (!controller.signal.aborted) setArtistRoster({ url: rankingUrl, names: '[]', failed: true });
+    });
+    return () => controller.abort();
+  }, [rankingUrl, featuredMeeting]);
+  const rosterKey = meetingArtists ? (artistRoster?.url === rankingUrl ? artistRoster?.names : undefined) ?? '[]' : undefined;
+  const roster = useMemo(() => rosterKey ? new Set<string>(JSON.parse(rosterKey)) : null, [rosterKey]);
+
   const searchOrderManifest = registry.providerOf(SEARCH_ORDER_SERVICE);
   const searchOrderProvider = registry.get<SearchOrderProvider>(SEARCH_ORDER_SERVICE);
   const searchOrder = searchOrderProvider?.get() ?? '';
   const orderedProvider = searchOrder ? searchOrderManifest : undefined;
   const changeSearchOrder = (order: string) => {
-    searchOrderProvider?.set(order);
-    void setSearchUrl({ page: 1 });
+    const filterByMeeting = order === 'meetingArtists';
+    if (!filterByMeeting) searchOrderProvider?.set(order);
+    void setSearchUrl({ page: 1, meetingArtists: filterByMeeting ? '1' : null });
     refreshResources();
   };
 
@@ -774,14 +796,18 @@ export function App({ importAddonModule }: AppProps = {}) {
     let pagination: SearchPagination = {};
     let sourcePage = 1;
     let stalled = false;
-    const maxSourcePages = artistFilter || categoryKeys.size ? Number.MAX_SAFE_INTEGER : requiredCount + 25;
+    const maxSourcePages = roster || artistFilter || categoryKeys.size ? Number.MAX_SAFE_INTEGER : requiredCount + 25;
 
-    while (sourcePage <= maxSourcePages) {
+    while (roster?.size !== 0 && sourcePage <= maxSourcePages) {
       const loaded = sourceQuery ? await loadSearchPage(sourceQuery, sourcePage) : await loadBrowsePage(sourcePage);
       if (loaded.page < sourcePage) break;
       for (const category of loaded.collection.categories ?? []) available.add(category);
       for (const result of loaded.collection.results) {
         if (artistFilter && !matchesArtist(result, artistFilter)) continue;
+        if (roster) {
+          const artist = result.displayFields?.find(field => field.id === 'artist')?.value;
+          if (!artist || !roster.has(normalizeSearchText(artist))) continue;
+        }
         const category = catalogueCategory(result);
         if (category) available.add(category);
         const title = result.displayFields?.find((field) => field.id === 'song')?.value ?? result.name;
@@ -816,7 +842,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       page: Math.min(displayPage, Math.max(1, Math.ceil(results.length / pageSize))),
       collection: { results, errors: [...errors.values()], providerCount, pagination, categories: catalogueCategories(available) },
     };
-  }, [loadBrowsePage, loadSearchPage, orderedProvider, selectedCategories]);
+  }, [loadBrowsePage, loadSearchPage, orderedProvider, selectedCategories, roster]);
 
   const loadDisplayPage = useMemo(() => {
     const pages = new Map<string, ReturnType<typeof collectDisplayPage>>();
@@ -844,7 +870,7 @@ export function App({ importAddonModule }: AppProps = {}) {
     }
     const artistFilter = searchUrlArtist.trim();
     const query = searchUrlQuery.trim() || artistFilter;
-    const listKey = JSON.stringify([query, artistFilter, selectedCategories]);
+    const listKey = JSON.stringify([query, artistFilter, selectedCategories, rosterKey]);
     const changedList = loadedListKeyRef.current !== listKey;
     loadedListKeyRef.current = listKey;
     setBrowsing(!query);
@@ -868,7 +894,7 @@ export function App({ importAddonModule }: AppProps = {}) {
         const matchingPage = albumFilter
           ? Math.min(page, Math.max(1, Math.ceil(filterCatalogueAlbum(collection.results, albumFilter).length / currentSearchPageSize)))
           : page;
-        if (matchingPage !== currentSearchPage) void setSearchUrl({ page: matchingPage });
+        if (roster?.size !== 0 && matchingPage !== currentSearchPage) void setSearchUrl({ page: matchingPage });
         if (artistFilter) return;
         // Keep cursor requests ordered and yield before preparing the next pages.
         window.setTimeout(() => {
@@ -892,7 +918,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       .finally(() => {
         if (requestId === searchRequestRef.current) setSearching(false);
       });
-  }, [albumFilter, artistRanking, currentSearchPage, currentSearchPageSize, installationsReady, loadDisplayPage, searchRefreshKey, searchStateReady, searchUrlArtist, searchUrlQuery, selectedCategories, setSearchUrl]);
+  }, [albumFilter, artistRanking, roster, rosterKey, currentSearchPage, currentSearchPageSize, installationsReady, loadDisplayPage, searchRefreshKey, searchStateReady, searchUrlArtist, searchUrlQuery, selectedCategories, setSearchUrl]);
 
   const albums = useMemo(() => searchUrlArtist.trim() ? catalogueAlbumOptions(searchResults) : [], [searchResults, searchUrlArtist]);
   const matchingSearchResults = useMemo(() => filterCatalogueAlbum(searchResults, albumFilter), [searchResults, albumFilter]);
@@ -1364,7 +1390,13 @@ export function App({ importAddonModule }: AppProps = {}) {
             page={currentSearchPage}
             pageSize={currentSearchPageSize}
             pageSizes={SEARCH_PAGE_SIZES}
-            searchOrder={searchOrder}
+            searchOrder={meetingArtists ? 'meetingArtists' : searchOrder}
+            meetingAvailable={Boolean(featuredMeeting)}
+            meetingMessage={!meetingArtists ? undefined
+              : !rankingUrl ? 'Nenhum encontro em destaque conectado.'
+              : artistRoster?.url !== rankingUrl ? 'Consultando artistas do encontro…'
+              : artistRoster.failed ? 'Não foi possível consultar o ranking do encontro.'
+              : !roster?.size ? 'Ainda não há artistas no ranking do encontro.' : undefined}
             searchOrderOptions={searchOrderProvider?.options()}
             onSearchOrderChange={changeSearchOrder}
             canGoPrevious={currentSearchPage > 1}

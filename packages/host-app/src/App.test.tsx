@@ -214,6 +214,43 @@ describe('App add-on bootstrap', () => {
     }
   });
 
+  it('filters catalogue songs by artists from all ranking pages before pagination', async () => {
+    const origin = 'http://localhost:5290';
+    const tokenKey = 'peekmosaic:repertorio-token:v1';
+    localStorage.setItem(tokenKey, JSON.stringify({ origin, token: 'a'.repeat(48) }));
+    const results = ['Outro', 'TIE', 'Outra', 'Gil'].map((artist, index): search.SearchResultRow => ({
+      key: artist, id: artist, name: `Faixa ${index}`, type: 'chart', url: origin + '/' + index,
+      sourceAddonId: 'fixture', sourceAddonName: 'Fixture', sourceManifestUrl: viewerUrl, description: '',
+      displayFields: [{ id: 'artist', label: 'Artist', value: artist }],
+    }));
+    vi.spyOn(search, 'browsePage').mockResolvedValue({
+      page: 1, collection: { results, errors: [], providerCount: 1, pagination: {} },
+    });
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/featured-meeting')) return Response.json({ meeting: {
+        id: 'm', name: 'Festa', rankingUrl: origin + '/r/m', rankingApiUrl: origin + '/rankings/m',
+      } });
+      if (!String(url).includes('/rankings/m')) return Response.json({});
+      const second = String(url).includes('cursor=second');
+      return Response.json({ items: [{ songId: 'song', title: 'Votada', position: 1, votes: 1, vetoes: 0,
+        points: 1, artist: null, artistName: second ? 'Tiê' : 'Gil' }], nextCursor: second ? null : 'second' });
+    }));
+    try {
+      window.history.replaceState(null, '', '/?size=24');
+      await act(async () => root.render(<NuqsAdapter><App /></NuqsAdapter>));
+      const select = container.querySelector<HTMLSelectElement>('.host-catalog-sort select')!;
+      await act(async () => {
+        select.value = 'meetingArtists';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 100));
+      });
+      expect([...container.querySelectorAll('.host-catalog-song')].map(link => link.textContent)).toEqual(['Faixa 1', 'Faixa 3']);
+    } finally {
+      localStorage.removeItem(tokenKey);
+      localStorage.removeItem('peekmosaic:repertorio-ranking:v1');
+    }
+  });
+
   it('upgrades the suggested add-on in one click and keeps the previous installation on failure', async () => {
     const latestUrl = LOCAL_MANIFEST_SUGGESTIONS.find(({ manifestUrl }) =>
       manifestUrl.endsWith('/chord-viewer/manifest.json') || manifestUrl.includes(':5305/'))!.manifestUrl;

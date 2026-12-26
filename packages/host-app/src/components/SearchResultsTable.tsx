@@ -41,6 +41,8 @@ interface SearchResultsTableProps {
   pageSize: number;
   pageSizes: readonly number[];
   searchOrder?: string;
+  meetingAvailable?: boolean;
+  meetingMessage?: string;
   searchOrderOptions?: readonly SearchOrderOption[];
   onSearchOrderChange?: (order: string) => void;
   keyboardActive?: boolean;
@@ -57,7 +59,7 @@ interface SearchResultsTableProps {
   focusResultUrl?: string | null;
   onResultFocused?: () => void;
 }
-export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, categories, selectedCategories, onCategoryClick, onCategoriesChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
+export function SearchResultsTable({ query, artistFilter, albumFilter, albums, onAlbumChange, categories, selectedCategories, onCategoryClick, onCategoriesChange, browsing = false, results, errors, loading, providerCount, page, pageSize, pageSizes, meetingAvailable, meetingMessage, searchOrder, searchOrderOptions, onSearchOrderChange, keyboardActive = false, canGoPrevious, canGoNext, onPageChange, onLastPage, onPreviousPage, onNextPage, onPageSizeChange, onClearSearch, onShowShortcuts, onArtistSearch, focusResultUrl, onResultFocused }: SearchResultsTableProps) {
   const [layout, setLayout] = useState(readLayout);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const catalogueRef = useRef<HTMLElement>(null);
@@ -301,7 +303,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
         </div>
       ) : hasCatalogueHeading && <h1 ref={headingRef} tabIndex={-1}>{title}</h1>}
       {query && !artistFilter && <p className="host-catalog-description">Busca por “{query}”</p>}
-      {!query && layout === 'table' && browsing && <p className="host-catalog-description">
+      {!query && searchOrder !== 'meetingArtists' && layout === 'table' && browsing && <p className="host-catalog-description">
         Todas as músicas publicadas ({providerCount} {providerCount === 1 ? 'complemento ativo' : 'complementos ativos'}).
       </p>}
       {listsSomething && (
@@ -346,11 +348,12 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
                 )}
               </div>
             )}
-            {Boolean(searchOrderOptions?.length) && (
+            {(searchOrderOptions?.length || meetingAvailable || searchOrder === 'meetingArtists') && (
               <label className="host-search-page-size host-catalog-sort">
                 <span>Ordenar por</span>
                 <select value={searchOrder} onChange={(event) => onSearchOrderChange?.(event.target.value)}>
                   <option value="">{artistFilter ? 'Título da música' : browsing ? 'Atualização recente' : 'Relevância'}</option>
+                  <option value="meetingArtists" disabled={!meetingAvailable}>Artistas do encontro</option>
                   {searchOrderOptions?.map(({ id, label }) => <option key={id} value={id}>{ORDER_LABELS[id] ?? label}</option>)}
                 </select>
               </label>
@@ -383,7 +386,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
       )}
 
       {results.length === 0 ? (
-        <p className="host-catalog-empty">{loading ? 'Consultando complementos…' : emptyMessage}</p>
+        <p className="host-catalog-empty">{meetingMessage ?? (loading ? 'Consultando complementos…' : emptyMessage)}</p>
       ) : layout === 'cards' ? (
         <CatalogCards>
           {results.map((result, index) => (
