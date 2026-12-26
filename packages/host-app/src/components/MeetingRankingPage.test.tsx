@@ -211,7 +211,7 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     expect(container.querySelector('.host-meeting-votes')).toBeNull();
     await act(async () => deliver(bridge.origin, popup));
     expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
-    expect(rows()[0]?.querySelector('.host-meeting-vetos dd')?.textContent).toBe('Rui');
+    expect(rows()[0]?.textContent).not.toMatch(/Vetaram|Rui/);
     expect(popup.postMessage).toHaveBeenCalledWith({
       type: 'peekmosaic:ranking-lyrics', request: data.request,
       items: [expect.objectContaining({ songId: 'first', chartRecord })],
@@ -235,7 +235,7 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
 
     await show('/meeting', 'restored');
     expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
-    expect(rows()[0]?.querySelector('.host-meeting-vetos dd')?.textContent).toBe('Rui');
+    expect(rows()[0]?.textContent).not.toMatch(/Vetaram|Rui/);
     expect(open).toHaveBeenCalledTimes(1);
     expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
     await act(async () => rows()[1]?.querySelector('button')?.click());

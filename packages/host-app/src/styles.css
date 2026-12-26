@@ -3650,7 +3650,6 @@ a { color: var(--pm-link); }
 .host-meeting-voters dt { font-size: .8rem; font-weight: 700; }
 .host-meeting-voters dd { margin: 0; }
 .host-meeting-votes { background: var(--pm-success-surface); color: var(--pm-success); }
-.host-meeting-vetos { background: var(--pm-danger-surface); color: var(--pm-danger); }
 .host-meeting-voter-unavailable { color: var(--pm-muted); }
 
 .host-artist-page .host-catalog-table td { padding-block: .5rem; }

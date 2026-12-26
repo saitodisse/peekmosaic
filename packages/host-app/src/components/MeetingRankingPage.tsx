@@ -51,11 +51,9 @@ function readCachedVoters(key: string): Map<string, RankingContribution[]> | und
 
 function VoterNames({ contributions }: { contributions: RankingContribution[] }) {
   const votes = [...new Set(contributions.filter(({ choice }) => choice === 'vote').map(({ name }) => name))];
-  const vetos = [...new Set(contributions.filter(({ choice }) => choice === 'dislike').map(({ name }) => name))];
   return (
     <dl className="host-meeting-voters">
       <div className="host-meeting-votes"><dt>Votaram</dt><dd>{votes.join(', ') || '—'}</dd></div>
-      <div className="host-meeting-vetos"><dt>Vetaram</dt><dd>{vetos.join(', ') || '—'}</dd></div>
     </dl>
   );
 }
