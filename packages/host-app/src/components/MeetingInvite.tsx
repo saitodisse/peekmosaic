@@ -68,15 +68,29 @@ export interface MeetingQrLink {
   expandable?: boolean;
 }
 
+const minimizedKey = 'peekmosaic:meeting-qr-minimized';
+
 export function MeetingInvite({ link, inline = false }: {
   link: MeetingQrLink;
   inline?: boolean;
 }) {
+  const [minimized, setMinimized] = useState(() => {
+    try { return localStorage.getItem(minimizedKey) === '1'; } catch { return false; }
+  });
+  function toggle() {
+    setMinimized(!minimized);
+    try { localStorage.setItem(minimizedKey, minimized ? '0' : '1'); } catch { /* Keep the current view usable. */ }
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const qr = <QRCodeSVG value={link.url} size={128} level="M" marginSize={4} aria-hidden="true" />;
   return (
-    <aside className={`host-meeting-invite${inline ? ' host-meeting-invite-inline' : ''}`} aria-label={link.label}>
-      {link.expandable ? (
+    <aside className={`host-meeting-invite${inline && !minimized ? ' host-meeting-invite-inline' : ''}`} aria-label={link.label}
+      data-minimized={minimized || undefined}>
+      <button type="button" className="host-meeting-qr-toggle" aria-expanded={!minimized}
+        aria-label={minimized ? 'Restaurar QR Code' : 'Minimizar QR Code'} onClick={toggle}>
+        {minimized ? 'QR' : '− Minimizar'}
+      </button>
+      {!minimized && (link.expandable ? (
         <>
           <button type="button" className="host-meeting-invite-preview" aria-label="Ampliar QR Code do convite"
             onClick={() => dialog.current?.showModal()}>
@@ -92,7 +106,7 @@ export function MeetingInvite({ link, inline = false }: {
         <a className="host-meeting-invite-preview" href={link.url} target="_blank" rel="noreferrer" aria-label={link.label}>
           {qr}
         </a>
-      )}
+      ))}
     </aside>
   );
 }

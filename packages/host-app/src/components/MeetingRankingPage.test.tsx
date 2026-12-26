@@ -65,6 +65,12 @@ it('opens ranked charts and follows ranking order across API pages, independentl
     expect(admin?.target).toBe('_blank');
     expect(admin?.rel).toContain('noreferrer');
     expect([...container.querySelectorAll('ol strong')].map((item) => item.textContent)).toEqual(['Zebra', 'Água']);
+    const toggle = container.querySelector<HTMLButtonElement>('.host-meeting-qr-toggle')!;
+    await act(async () => toggle.click());
+    expect(container.querySelector('.host-meeting-invite-inline')).toBeNull();
+    expect(container.querySelector('.host-meeting-invite svg')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => toggle.click());
     expect(container.querySelector('.host-meeting-invite a')?.getAttribute('href')).toBe(meeting.rankingUrl);
     expect(findChart).not.toHaveBeenCalled();
     expect(container.querySelector('ol a')?.getAttribute('href')).toBe('#/meeting/z');
