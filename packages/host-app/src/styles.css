@@ -3053,7 +3053,7 @@ a { color: var(--pm-link); }
 .host-home-main .host-catalog-card .host-search-artist-filter { font-size: .875rem; }
 .host-home-catalog .host-catalog-card :is(.host-search-artist-filter, .host-catalog-category button) {
   min-height: 1.625rem;
-  font-size: .875rem;
+  font-size: 1rem;
 }
 
 @media (max-width: 700px) {
@@ -3133,7 +3133,7 @@ a { color: var(--pm-link); }
   .host-home-catalog .host-catalog-card :is(.host-search-artist-filter, .host-catalog-category button) {
     position: relative;
     min-block-size: 2rem;
-    font-size: .8125rem;
+    font-size: .9375rem;
   }
 
 }

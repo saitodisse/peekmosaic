@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.47.3] - 2026-12-26
+
+- Os nomes dos artistas nos cards do catálogo usam uma fonte cerca de 15% maior.
+
 ## [1.47.2] - 2026-12-26
 
 - O filtro de gênero nos cards ficou menor e mais discreto, com destaque ao passar o mouse ou navegar pelo teclado.
