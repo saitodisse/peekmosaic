@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.47.5] - 2026-12-26
+
+- Na listagem, Page Down avança uma página e Page Up volta uma página.
+
 ## [1.47.4] - 2026-12-26
 
 - O catálogo agora mostra 12 itens por padrão e oferece 6, 12, 18, 24, 30, 60 ou 120 itens por página para equilibrar a grade.

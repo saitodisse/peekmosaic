@@ -793,7 +793,7 @@ da implementação atual.
 Na listagem, fora de campos de edição, `←` e `→` mudam uma página;
 `Home` abre a primeira e `End` localiza a última, carregando as páginas de
 provedores que ainda não foram consultadas. `Page Up` e `Page Down` voltam ou
-avançam cinco páginas. Saltos respeitam os limites da listagem. As teclas mantêm
+avançam uma página por vez. Saltos respeitam os limites da listagem. As teclas mantêm
 seu comportamento nativo enquanto o foco está em um campo de edição.
 
 

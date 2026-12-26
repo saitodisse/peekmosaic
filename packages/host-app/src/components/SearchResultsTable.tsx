@@ -190,7 +190,7 @@ export function SearchResultsTable({ query, artistFilter, albumFilter, albums, o
         pendingFocusRef.current = { page, edge: 'first' };
         if (event.key === 'End') { onLastPage(); return; }
         const destination = event.key === 'Home' ? 1
-          : page + ({ ArrowLeft: -1, ArrowRight: 1, PageUp: -5, PageDown: 5 }[event.key] ?? 0);
+          : page + ({ ArrowLeft: -1, ArrowRight: 1, PageUp: -1, PageDown: 1 }[event.key] ?? 0);
         onPageChange(Math.max(1, destination));
         return;
       }

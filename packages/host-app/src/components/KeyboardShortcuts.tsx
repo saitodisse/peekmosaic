@@ -8,7 +8,7 @@ const shortcuts = [
       ['← / →', 'Mude de coluna nos Cards ou de página na Tabela. Nas bordas dos Cards, as setas também mudam de página.'],
       ['Enter', 'Abra a música selecionada.'],
       ['Home / End', 'Vá à primeira ou à última página.'],
-      ['Page Up / Page Down', 'Volte ou avance cinco páginas.'],
+      ['Page Up / Page Down', 'Volte ou avance uma página por vez.'],
       ['Esc', 'Limpe a busca.'],
     ],
   },

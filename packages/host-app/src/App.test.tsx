@@ -312,6 +312,29 @@ describe('App add-on bootstrap', () => {
     expect(await reopenAt('/?q=Tom+Jobim#/')).toBe('120');
   });
 
+  it('moves one catalogue page at a time with PageDown and PageUp', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    const results = Array.from({ length: 480 }, (_, index): search.SearchResultRow => ({
+      key: String(index), id: String(index), name: `Faixa ${index}`, type: 'chart',
+      url: `https://fixtures.test/charts/${index}/content.txt`,
+      sourceAddonId: 'fixture', sourceAddonName: 'Fixture', sourceManifestUrl: viewerUrl, description: '',
+    }));
+    vi.spyOn(search, 'browsePage').mockResolvedValue({
+      page: 1, collection: { results, errors: [], providerCount: 1, pagination: {} },
+    });
+    window.history.replaceState(null, '', '/?size=12&page=38');
+    await act(async () => root.render(<NuqsAdapter><App /></NuqsAdapter>));
+    for (const [key, page] of [['PageDown', '39'], ['PageUp', '38'], ['PageUp', '37']] as const) {
+      await act(async () => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('page')).toBe(page);
+      expect(params.get('size')).toBe('12');
+    }
+  });
+
   it('crosses catalogue page boundaries while reading articles', async () => {
     const rows = Array.from({ length: 121 }, (_, index): search.SearchResultRow => ({
       key: String(index), id: String(index), name: `Faixa ${index + 1}`, type: 'chart',

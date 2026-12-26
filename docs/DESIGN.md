@@ -83,7 +83,7 @@ Este exemplo mostra a ordem visual de seis músicas em duas colunas.
 3   6
 ```
 
-Em uma coluna a sequência é direta. As setas verticais percorrem a coluna visível nos Cards. As horizontais procuram o vizinho na mesma altura e, na borda externa, avançam ou voltam uma página quando disponível. Na Tabela, as horizontais trocam de página. Após a troca horizontal, o foco vai à primeira música da página carregada. Enter abre a música em foco. Home e End levam à primeira e última página. Page Up e Page Down mudam cinco páginas.
+Em uma coluna a sequência é direta. As setas verticais percorrem a coluna visível nos Cards. As horizontais procuram o vizinho na mesma altura e, na borda externa, avançam ou voltam uma página quando disponível. Na Tabela, as horizontais trocam de página. Após a troca horizontal, o foco vai à primeira música da página carregada. Enter abre a música em foco. Home e End levam à primeira e última página. Page Up e Page Down mudam uma página por vez.
 
 A consulta, o artista, o álbum, a página e o tamanho da página podem ser representados por `q`, `artist`, `album`, `page` e `size`. Ao voltar da cifra, restaure o contexto da lista e o foco na música quando disponível.
 
