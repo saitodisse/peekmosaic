@@ -3546,7 +3546,7 @@ a { color: var(--pm-link); }
 
 .host-meeting-view-controls button[aria-pressed="true"] { background: var(--pm-selected); }
 
-.host-meeting-unknown {
+.host-meeting-action {
   min-height: 2.75rem;
   padding: 0 .4rem;
   border: 0;
@@ -3559,9 +3559,8 @@ a { color: var(--pm-link); }
   cursor: pointer;
 }
 
-.host-meeting-unknown:hover,
-.host-meeting-unknown:focus-visible { color: var(--pm-link); }
-.host-meeting-unknown[data-unknown="true"] { color: var(--pm-warning); font-weight: 700; }
+.host-meeting-action:hover,
+.host-meeting-action:focus-visible { color: var(--pm-link); }
 
 .host-meeting-songs {
   margin: 0;
@@ -3592,7 +3591,6 @@ a { color: var(--pm-link); }
 }
 
 .host-meeting-rank-number { text-align: center; }
-.host-meeting-page [data-unknown="true"] .host-meeting-song-name { color: var(--pm-muted); }
 
 .host-meeting-table-scroll { overflow-x: auto; }
 
@@ -3616,7 +3614,7 @@ a { color: var(--pm-link); }
 
 .host-meeting-table th:first-child { text-align: center; }
 .host-meeting-table .host-meeting-track-cell { width: 100%; }
-.host-meeting-table .host-meeting-unknown { padding-inline: 0; }
+.host-meeting-table .host-meeting-remove { padding-inline: 0; color: var(--pm-danger); }
 
 .host-meeting-song-meta {
   margin-block-start: .35rem;

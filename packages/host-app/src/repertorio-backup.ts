@@ -12,7 +12,7 @@ const preferences = new Set([
 const draft = 'addons:state:chords-editor:draft:';
 const favorite = 'favorite:';
 export const allowed = (key: string) => preferences.has(key) || key.startsWith(draft)
-  || key.startsWith('peekmosaic:meeting-unknown:') || key.startsWith('addons:state:chords-viewer:song:');
+  || key.startsWith('addons:state:chords-viewer:song:');
 
 interface Stamp { updatedAt: number; digest: string; synced: boolean }
 interface Entry { key: string; value: string | null; updatedAt: number }

@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.51.0] - 2026-12-26
+
+- A tabela do encontro permite excluir uma música para todos após confirmação administrativa. A navegação segue o ranking completo, sem músicas desabilitadas localmente.
+
 ## [1.50.0] - 2026-12-26
 
 - O QR Code do convite ou ranking pode ser minimizado e restaurado pelo botão QR. O navegador lembra a escolha entre telas e libera a coluna lateral do ranking.

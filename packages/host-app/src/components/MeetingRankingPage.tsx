@@ -26,13 +26,6 @@ function savePreference(key: string, value: string) {
   try { localStorage.setItem(key, value); if (!key.startsWith('peekmosaic:meeting-contributions:')) markChange(key); } catch { /* Keep the current session usable without storage. */ }
 }
 
-function readUnknownSongs(key: string): string[] {
-  try {
-    const value: unknown = JSON.parse(readPreference(key) ?? '[]');
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
-  } catch { return []; }
-}
-
 function readCachedVoters(key: string): Map<string, RankingContribution[]> | undefined {
   try {
     const value: unknown = JSON.parse(readPreference(key) ?? 'null');
@@ -55,15 +48,6 @@ function VoterNames({ contributions }: { contributions: RankingContribution[] })
     <dl className="host-meeting-voters">
       <div className="host-meeting-votes"><dt>Votaram</dt><dd>{votes.join(', ') || '—'}</dd></div>
     </dl>
-  );
-}
-
-function UnknownButton({ marked, toggle }: { marked: boolean; toggle: () => void }) {
-  return (
-    <button className="host-meeting-unknown" type="button" data-unknown={marked}
-      title={marked ? 'Habilitar música na sequência' : 'Desabilitar música na sequência'} onClick={toggle}>
-      {marked ? 'Desabilitado' : 'Habilitado'}
-    </button>
   );
 }
 
@@ -140,8 +124,6 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
   const [attempt, setAttempt] = useState(0);
   const [table, setTable] = useState(() => readPreference(RANKING_VIEW_KEY) === 'table');
   const [showVoters, setShowVoters] = useState(() => readPreference(VOTERS_KEY) === 'show');
-  const unknownKey = `peekmosaic:meeting-unknown:${meeting.rankingApiUrl}`;
-  const [unknown, setUnknown] = useState(() => new Set(readUnknownSongs(unknownKey)));
   const voterCacheKey = `peekmosaic:meeting-contributions:v1:${meeting.rankingApiUrl}`;
   const [voters, setVoters] = useState(() => readCachedVoters(voterCacheKey));
   const [connectionError, setConnectionError] = useState(false);
@@ -184,6 +166,33 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
     const timer = window.setTimeout(() => setLiveStatus(''), 8000);
     return () => window.clearTimeout(timer);
   }, [liveStatus]);
+
+  const canRemove = Boolean(readRepertorioToken(repertorioOrigin));
+  async function removeSong(item: RankingItem) {
+    if (!canRemove || !round || sending) return;
+    const artist = item.artist?.name || item.artistName;
+    const name = artist ? item.title + ' — ' + artist : item.title;
+    if (!window.confirm(`Excluir “${name}” do encontro “${meeting.name}” para todos? Os votos e as reações dessa música serão apagados.`)) return;
+    setSending(true);
+    try {
+      const options = integrationOptions(repertorioOrigin, AbortSignal.timeout(10000));
+      const response = await fetch(meeting.rankingApiUrl + '/remove-song', {
+        ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ songId: item.songId, round, confirmed: true }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.removedSongId !== item.songId) {
+        setLiveStatus(result.error?.message ?? 'Não foi possível excluir a música.');
+        return;
+      }
+      setLiveStatus(`“${item.title}” excluída do encontro.`);
+      setAttempt(value => value + 1);
+    } catch {
+      setLiveStatus('Sem resposta do encontro. Confira o ranking antes de tentar novamente.');
+    } finally {
+      setSending(false);
+    }
+  }
 
   async function sendLive(action: 'round' | 'start' | 'end') {
     if (!round || sending || (active && action !== 'end')) return;
@@ -353,7 +362,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
 
   const voterConnection = (
     <>
-      <button className="host-meeting-unknown" type="button" onClick={connectVoters} disabled={syncingLyrics}>
+      <button className="host-meeting-action" type="button" onClick={connectVoters} disabled={syncingLyrics}>
         {voters ? 'Atualizar votos e sincronizar cifras' : 'Conectar como administrador e sincronizar cifras'}
       </button>
       {error && <span role="alert">{error} Tentando novamente…</span>}
@@ -362,13 +371,6 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
       {connectionError && <span role="alert">Permita a abertura da janela do Repertório.</span>}
     </>
   );
-
-  const toggleUnknown = (id: string) => {
-    const next = new Set(unknown);
-    if (!next.delete(id)) next.add(id);
-    setUnknown(next);
-    savePreference(unknownKey, JSON.stringify([...next]));
-  };
 
   const renderVoters = (id: string) => {
     const contributions = voters?.get(id);
@@ -489,8 +491,8 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
     });
     return () => { superseded = true; };
   }, [localConductor, meeting.rankingApiUrl, playingSongId, repertorioOrigin, writeConductor]);
-  const previous = index > 0 ? items?.slice(0, index).reverse().find((item) => !unknown.has(item.songId)) : undefined;
-  const next = index >= 0 ? items?.slice(index + 1).find((item) => !unknown.has(item.songId)) : undefined;
+  const previous = index > 0 ? items?.[index - 1] : undefined;
+  const next = index >= 0 ? items?.[index + 1] : undefined;
 
   const openSong = (item: RankingItem) => (
     <Link to={meetingSongRoute(item.songId)} className="host-meeting-song">
@@ -505,7 +507,6 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
   );
 
   const qr = route === ROUTES.meeting && meetingQr && <MeetingInvite link={meetingQr} />;
-  const markButton = (id: string) => <UnknownButton marked={unknown.has(id)} toggle={() => toggleUnknown(id)} />;
 
   if (error && !items) return (
     <section className="host-meeting-page">
@@ -542,7 +543,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
               </button>
             </div>
             <span className="host-meeting-live-status" aria-live="polite">
-              {sending ? 'Enviando…' : !round ? 'Conectando ao encontro…' : active ? '' : liveStatus}
+              {sending ? 'Enviando…' : !round ? 'Conectando ao encontro…' : liveStatus}
             </span>
             <a href={`${repertorioOrigin}/admin`} target="_blank" rel="noopener noreferrer">
               Administrar repertório ↗
@@ -554,16 +555,18 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
           <div className="host-meeting-table-scroll">
             <table className="host-meeting-table" aria-label="Ranking de músicas">
               <thead><tr><th scope="col">Pos.</th><th scope="col">Música</th><th scope="col">Pontos</th>
-                <th scope="col">Repertório</th></tr></thead>
+                {canRemove && <th scope="col">Ação</th>}</tr></thead>
               <tbody>{items.map((item) => (
-                <tr key={item.songId} data-unknown={unknown.has(item.songId)}>
+                <tr key={item.songId}>
                   <td className="host-meeting-rank-number">{item.position}</td>
                   <td className="host-meeting-track-cell">
                     {openSong(item)}
                     {showVoters && <div className="host-meeting-song-meta">{renderVoters(item.songId)}</div>}
                   </td>
                   <td className="host-meeting-song-points">{item.points}</td>
-                  <td>{markButton(item.songId)}</td>
+                  {canRemove && <td><button type="button" className="host-meeting-action host-meeting-remove"
+                    disabled={sending || !round} aria-label={`Excluir ${item.title} do encontro`}
+                    onClick={() => void removeSong(item)}>Excluir</button></td>}
                 </tr>
               ))}</tbody>
             </table>
@@ -571,7 +574,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
         ) : (
           <ol className="host-meeting-songs" aria-label="Ranking de músicas" role="list">
             {items.map((item) => (
-              <li key={item.songId} value={item.position} data-unknown={unknown.has(item.songId)}>
+              <li key={item.songId} value={item.position}>
                 <span className="host-meeting-rank-number" aria-label={`Posição ${item.position}`}>{item.position}</span>
                 {openSong(item)}
                 {showVoters && <div className="host-meeting-song-meta">{renderVoters(item.songId)}</div>}
@@ -620,7 +623,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
         {transposeStatus?.songId === song.songId && (
           <div role="status">
             {transposeStatus.text}
-            {transposeStatus.failed && <button type="button" className="host-meeting-unknown" onClick={() => {
+            {transposeStatus.failed && <button type="button" className="host-meeting-action" onClick={() => {
               const value = queuedTranspose.current.get(song.songId);
               if (value !== undefined) sendTranspose(song.songId, value, true);
             }}>Reenviar tom</button>}

@@ -158,7 +158,7 @@ it('shows the Repertório portrait and recovers a broken photo from the chart ca
   }
 });
 
-it('shows voters on demand, persists unknown songs, and skips them in both directions', async () => {
+it('shows voters on demand, navigates adjacent songs in both directions', async () => {
   const meeting = { id: 'skip', name: 'Encontro', rankingUrl: 'https://example.org/r/skip',
     rankingApiUrl: 'https://example.org/ranking/skip', items: [] };
   const songs = ['first', 'middle', 'last'].map((songId, index) => ({
@@ -191,7 +191,7 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
     await show('/meeting');
     expect(fetchRanking).toHaveBeenCalledTimes(1);
     expect(container.querySelector('table')).toBeNull();
-    expect(container.querySelector('ol .host-meeting-unknown')).toBeNull();
+    expect(container.querySelector('.host-meeting-remove')).toBeNull();
     const tableButton = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Tabela')!;
     await act(async () => tableButton.click());
     const rows = () => [...container.querySelectorAll('tbody tr')];
@@ -227,25 +227,20 @@ it('shows voters on demand, persists unknown songs, and skips them in both direc
       data: { type: 'repertorio:ranking-lyrics-result', request: data.request, saved: 1, failed: false },
     })));
     expect(container.querySelector('[role="status"]')?.textContent).toBe('1 de 3 cifras sincronizadas ao Repertório.');
-    await act(async () => rows()[1]?.querySelector('button')?.click());
-    expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
 
     await show('/meeting/first', 'restored');
     expect(container.querySelector('.host-meeting-score')?.textContent).toBe('8 pontos');
-    expect(container.querySelector('[aria-label="Próxima: last"]')).toBeTruthy();
+    expect(container.querySelector('[aria-label="Próxima: middle"]')).toBeTruthy();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    expect(location.hash).toBe('#/meeting/last');
+    expect(location.hash).toBe('#/meeting/middle');
     await show('/meeting/last', 'restored');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    expect(location.hash).toBe('#/meeting/first');
+    expect(location.hash).toBe('#/meeting/middle');
 
     await show('/meeting', 'restored');
     expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
     expect(rows()[0]?.textContent).not.toMatch(/Vetaram|Rui/);
     expect(open).toHaveBeenCalledTimes(1);
-    expect(rows()[1]?.getAttribute('data-unknown')).toBe('true');
-    await act(async () => rows()[1]?.querySelector('button')?.click());
-    expect(rows()[1]?.getAttribute('data-unknown')).toBe('false');
   } finally {
     await act(async () => root.unmount());
     localStorage.clear();
@@ -305,6 +300,16 @@ it('syncs votes and all charts once per live change, missing charts first', asyn
       { action: 'round', round: 3 }, { action: 'start', round: 3 },
     ]);
     expect(new Headers(commands[0][1]?.headers).get('Authorization')).toBe('Bearer ' + token);
+    await act(async () => [...container.querySelectorAll("button")].find(b => b.textContent === "Tabela")!.click());
+    const remove = container.querySelector<HTMLButtonElement>(".host-meeting-remove")!;
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal("confirm", confirm);
+    const removals = () => remote.mock.calls.filter(([url]) => url === meeting.rankingApiUrl + "/remove-song");
+    await act(async () => remove.click());
+    expect(removals()).toHaveLength(0);
+    remote.mockResolvedValueOnce(Response.json({ removedSongId: "0" }));
+    await act(async () => remove.click());
+    expect(JSON.parse(String(removals()[0][1]?.body))).toEqual({ songId: "0", round: 3, confirmed: true });
     const select = (id: string) => act(async () => root.render(
       <MeetingRankingPage meeting={meeting} route={'/meeting/' + id} findChart={async () => null} viewer={{}} />
     ));
