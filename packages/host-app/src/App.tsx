@@ -14,7 +14,7 @@ import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
 import { MeetingInvite, useMeetingInvite } from './components/MeetingInvite';
-import { InvalidTokenError, lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, fetchMeetingFromInvite, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
+import { InvalidTokenError, lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
@@ -176,8 +176,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const [backupStatus, setBackupStatus] = useState('');
   const [repertorioOrigin, setRepertorioOrigin] = useState('');
   const [repertorioRefreshKey, setRepertorioRefreshKey] = useState(0);
-  const selectedInvite = inviteUrl && new URL(inviteUrl).origin === repertorioOrigin
-    && new Headers(integrationOptions(repertorioOrigin).headers).has('Authorization') ? inviteUrl : undefined;
+  const connectedOrigin = Boolean(repertorioOrigin && new Headers(integrationOptions(repertorioOrigin).headers).has('Authorization'));
   const [showMeetingQr, setShowMeetingQr] = useState(() => {
     try { return localStorage.getItem('peekmosaic:meeting-qr') !== 'off'; } catch { return true; }
   });
@@ -191,10 +190,10 @@ export function App({ importAddonModule }: AppProps = {}) {
   const meetingEnded = useCallback(() => {
     setFeaturedMeeting(null);
     setLiveConnected(undefined);
-    if (!selectedInvite) clearInvite();
+    clearInvite();
     try { localStorage.removeItem(RANKING_KEY); } catch { /* Session only. */ }
     setRepertorioRefreshKey(key => key + 1);
-  }, [clearInvite, selectedInvite]);
+  }, [clearInvite]);
   const brandAudioWriteRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
     let active = true;
@@ -210,7 +209,7 @@ export function App({ importAddonModule }: AppProps = {}) {
 
   useEffect(() => {
     setFeaturedMeeting(null);
-    if (!repertorioOrigin || !new Headers(integrationOptions(repertorioOrigin).headers).has('Authorization')) {
+    if (!connectedOrigin) {
       setRepertorioStatus('idle');
       return;
     }
@@ -223,9 +222,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       currentRequest = controller;
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
-        const meeting = selectedInvite
-          ? await fetchMeetingFromInvite(selectedInvite, signal)
-          : await fetchFeaturedMeeting(repertorioOrigin, signal);
+        const meeting = await fetchFeaturedMeeting(repertorioOrigin, signal);
         if (!stopped) {
           try {
             if (meeting) localStorage.setItem(RANKING_KEY, meeting.rankingUrl);
@@ -262,7 +259,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [repertorioOrigin, repertorioRefreshKey, selectedInvite]);
+  }, [repertorioOrigin, repertorioRefreshKey, connectedOrigin]);
 
   useEffect(() => {
     setBackupStatus('');
@@ -415,7 +412,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const showingFavorites = route === ROUTES.favorites;
   const showingMeeting = route === ROUTES.meeting || route.startsWith(`${ROUTES.meeting}/`);
   useEffect(() => {
-    if (!inviteUrl || selectedInvite || !showMeetingQr || new URL(inviteUrl).origin !== repertorioOrigin) return;
+    if (!inviteUrl || connectedOrigin || !showMeetingQr || new URL(inviteUrl).origin !== repertorioOrigin) return;
     const controller = new AbortController();
     const check = async () => {
       if (document.hidden) return;
@@ -431,9 +428,10 @@ export function App({ importAddonModule }: AppProps = {}) {
     void check();
     const timer = window.setInterval(check, 5000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [inviteUrl, selectedInvite, showMeetingQr, repertorioOrigin, clearInvite]);
-  const meetingQr = showMeetingQr && (!selectedInvite || featuredMeeting)
-    ? inviteUrl ? { url: inviteUrl, label: 'QR Code do convite', expandable: true }
+  }, [inviteUrl, connectedOrigin, showMeetingQr, repertorioOrigin, clearInvite]);
+  const qrInvite = connectedOrigin ? featuredMeeting?.inviteUrl : inviteUrl;
+  const meetingQr = showMeetingQr
+    ? qrInvite ? { url: qrInvite, label: 'QR Code do convite', expandable: true }
       : featuredMeeting && showingMeeting ? { url: featuredMeeting.rankingUrl, label: 'QR Code do ranking' }
         : undefined
     : undefined;
@@ -1421,7 +1419,7 @@ export function App({ importAddonModule }: AppProps = {}) {
                   : brandAudio === undefined || resetting ? <p role="status">Carregando configuração do logo…</p>
                     : <BrandAudioSettings config={brandAudio} onSave={updateBrandAudio} />}
               </details>
-              <RepertorioSettings backupStatus={backupStatus} origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
+              <RepertorioSettings onFeaturedChange={() => setRepertorioRefreshKey(key => key + 1)} backupStatus={backupStatus} origin={repertorioOrigin} status={repertorioStatus} featuredMeeting={featuredMeeting}
                 showMeetingQr={showMeetingQr} onShowMeetingQrChange={updateMeetingQr}
                 onSaved={(origin) => { if (origin !== repertorioOrigin) clearInvite(); setRepertorioOrigin(origin); setRepertorioRefreshKey((key) => key + 1); }}
                 onClear={() => { clearInvite(); setRepertorioOrigin(''); }} />
@@ -1440,8 +1438,7 @@ export function App({ importAddonModule }: AppProps = {}) {
             }} />
             : <section className="host-meeting-page">
               <p role="status">{repertorioStatus === 'invalid' ? 'Confira o token nas configurações.' : repertorioStatus === 'unavailable' ? 'Não foi possível carregar o encontro.'
-                : repertorioOrigin && repertorioStatus === 'idle' ? 'Carregando encontro…' : selectedInvite ? 'Encontro encerrado.' : 'Nenhum encontro em destaque.'}</p>
-              {selectedInvite && repertorioStatus === 'connected' && <button className="host-return-featured" type="button" onClick={clearInvite}>Voltar ao encontro em destaque</button>}
+                : connectedOrigin && repertorioStatus === 'idle' ? 'Carregando encontro…' : 'Nenhum encontro em destaque.'}</p>
               {repertorioStatus === "unavailable" && lastRankingLink(repertorioOrigin) && (
                 <a href={lastRankingLink(repertorioOrigin)} target="_blank" rel="noreferrer">Abrir último ranking salvo</a>
               )}

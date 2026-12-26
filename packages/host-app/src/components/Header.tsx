@@ -154,7 +154,7 @@ export function Header({
             {featuredMeeting ? <Link className="host-header-link host-header-featured" to={ROUTES.meeting} aria-current={activePage === 'meeting' ? 'page' : undefined}
               aria-label={`Ranking do encontro: ${featuredMeeting.name}`} title={meetingOffline ? 'Desconectado do encontro' : 'Conectado a ' + featuredMeeting.name}>
               <span className="host-connection-dot" data-connected={!meetingOffline} aria-hidden="true" />
-              {meetingOffline ? 'Desconectado' : 'Encontro'}
+              {meetingOffline ? 'Desconectado' : <span className="host-featured-name">{featuredMeeting.name}</span>}
             </Link> : <Link className="host-header-link" to={ROUTES.settings} title="Configurar conexão com o Repertório">
               <span className="host-connection-dot" aria-hidden="true" />
               {meetingOffline ? 'Desconectado' : 'Sem encontro'}

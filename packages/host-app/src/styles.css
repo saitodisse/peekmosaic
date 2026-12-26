@@ -1732,6 +1732,7 @@ a { color: var(--pm-link); }
 .host-repertorio-settings small { color: var(--pm-muted); }
 .host-repertorio-settings form { display: flex; align-items: end; gap: 0.7rem; flex-wrap: wrap; }
 .host-repertorio-field { display: grid; flex: 1 1 22rem; gap: 0.3rem; font-weight: 650; }
+.host-repertorio-field select,
 .host-repertorio-field input {
   min-width: 0;
   min-height: var(--pm-header-control-height);
@@ -2568,6 +2569,7 @@ a { color: var(--pm-link); }
 
 .host-addon-status-error { color: var(--pm-danger); }
 .host-header-link[aria-current="page"] .host-addon-status-error { color: inherit; }
+.host-featured-name { max-width: 12ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .host-header-featured {
   border-color: var(--pm-accent);
   background: var(--pm-accent);

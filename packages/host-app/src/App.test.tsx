@@ -175,6 +175,45 @@ describe('App add-on bootstrap', () => {
     vi.unstubAllGlobals();
   });
 
+  it('follows the global meeting despite a saved invite and switches only on submit', async () => {
+    const origin = 'http://localhost:5290';
+    const keys = ['repertorio-token', 'repertorio-invite', 'repertorio-ranking'].map(name => `peekmosaic:${name}:v1`);
+    localStorage.setItem(keys[0]!, JSON.stringify({ origin, token: 'a'.repeat(48) }));
+    localStorage.setItem(keys[1]!, '/convite?url=' + encodeURIComponent(origin + '/e/old'));
+    let current = 'NOVA';
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith('/meetings')) return Response.json({
+        meetings: ['NOVA', 'Outro'].map(id => ({ id, name: id, createdAt: '2026-12-26' })),
+      });
+      if (path.endsWith('/featured-meeting')) {
+        if (options?.method === 'POST') {
+          current = JSON.parse(String(options.body)).meetingId;
+          return Response.json({ featuredMeetingId: current });
+        }
+        return Response.json({ meeting: { id: current, name: current, inviteUrl: origin + '/e/' + current,
+          rankingUrl: origin + '/r/' + current, rankingApiUrl: origin + '/rankings/' + current } });
+      }
+      return Response.json({ items: [] });
+    }));
+    try {
+      window.history.replaceState(null, '', '/#/settings');
+      await act(async () => root.render(<NuqsAdapter><App /></NuqsAdapter>));
+      expect(container.querySelector('.host-featured-name')?.textContent).toBe('NOVA');
+      const select = container.querySelector<HTMLSelectElement>('.host-repertorio-field select')!;
+      await act(async () => {
+        select.value = 'Outro';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(current).toBe('NOVA');
+      await act(async () => select.form!.requestSubmit());
+      expect(container.querySelector('.host-featured-name')?.textContent).toBe('Outro');
+      expect(localStorage.getItem(keys[2]!)).toBe(origin + '/r/Outro');
+    } finally {
+      keys.forEach(key => localStorage.removeItem(key));
+    }
+  });
+
   it('upgrades the suggested add-on in one click and keeps the previous installation on failure', async () => {
     const latestUrl = LOCAL_MANIFEST_SUGGESTIONS.find(({ manifestUrl }) =>
       manifestUrl.endsWith('/chord-viewer/manifest.json') || manifestUrl.includes(':5305/'))!.manifestUrl;

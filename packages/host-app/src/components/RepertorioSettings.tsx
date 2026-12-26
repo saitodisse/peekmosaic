@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { disconnectRepertorio, localRepertorioOrigin, readRepertorioToken, connectRepertorio } from '../repertorio-integration';
+import { integrationOptions, disconnectRepertorio, localRepertorioOrigin, readRepertorioToken, connectRepertorio } from '../repertorio-integration';
 import type { FeaturedMeeting } from '../repertorio-integration';
 
 export function RepertorioSettings({
@@ -9,6 +9,7 @@ export function RepertorioSettings({
   featuredMeeting,
   showMeetingQr,
   onShowMeetingQrChange,
+  onFeaturedChange,
   onSaved,
   onClear,
 }: {
@@ -18,6 +19,7 @@ export function RepertorioSettings({
   featuredMeeting: FeaturedMeeting | null;
   showMeetingQr: boolean;
   onShowMeetingQrChange: (enabled: boolean) => void;
+  onFeaturedChange: () => void;
   onSaved: (origin: string) => void;
   onClear: () => void;
 }) {
@@ -107,8 +109,10 @@ export function RepertorioSettings({
     <section className="host-repertorio-settings" aria-labelledby="host-repertorio-settings-title">
       <div>
         <h2 id="host-repertorio-settings-title">Ranking e backup do encontro</h2>
-        <p>Conecte uma instância de confiança. Quem tiver o token poderá ler e alterar as cifras editadas, os favoritos de cada versão, o áudio do logo e as preferências sincronizadas.</p>
+        <p>Conecte uma instância de confiança. Quem tiver o token poderá trocar o destaque global, ler e alterar as cifras editadas, os favoritos de cada versão, o áudio do logo e as preferências sincronizadas.</p>
       </div>
+      {status === 'connected' && <MeetingSelector key={origin + featuredMeeting?.id} origin={origin}
+        current={featuredMeeting} onSaved={onFeaturedChange} />}
       <label>
         <input type="checkbox" checked={showMeetingQr} onChange={(event) => onShowMeetingQrChange(event.currentTarget.checked)} />
         {' '}Exibir sempre o QR Code do encontro
@@ -186,4 +190,75 @@ export function RepertorioSettings({
       <small>O token fica salvo neste navegador até você desconectar. Em dispositivos compartilhados, desconecte ao terminar. Para renová-lo, troque PEEKMOSAIC_TOKEN no servidor e conecte novamente.</small>
     </section>
   );
+}
+
+interface MeetingOption { id: string; name: string; createdAt: string }
+
+function MeetingSelector({ origin, current, onSaved }: {
+  origin: string; current: FeaturedMeeting | null; onSaved: () => void;
+}) {
+  const [options, setOptions] = useState<MeetingOption[]>([]);
+  const [choice, setChoice] = useState(current?.id ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      setError('');
+      const response = await fetch(origin + '/api/v1/integration/meetings',
+        integrationOptions(origin, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])));
+      if (!response.ok) throw new Error();
+      const { meetings } = await response.json();
+      if (!Array.isArray(meetings) || !meetings.every(item => typeof item?.id === 'string'
+        && typeof item.name === 'string' && Number.isFinite(Date.parse(item.createdAt)))) throw new Error();
+      if (!controller.signal.aborted) setOptions(meetings);
+    }
+    void load().catch(() => {
+      if (!controller.signal.aborted) setError('Não foi possível listar os encontros disponíveis.');
+    });
+    return () => controller.abort();
+  }, [origin, reload]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!choice || choice === current?.id || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const options = integrationOptions(origin, AbortSignal.timeout(10000));
+      const response = await fetch(origin + '/api/v1/integration/featured-meeting', {
+        ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ meetingId: choice }),
+      });
+      if (!response.ok || (await response.json()).featuredMeetingId !== choice) throw new Error();
+      onSaved();
+    } catch {
+      setError('Não foi possível confirmar o destaque. Atualize a lista e tente novamente.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div>
+    <p>Em destaque para todos: <strong>{current?.name ?? 'Nenhum encontro'}</strong></p>
+    <form onSubmit={save}>
+      <label className="host-repertorio-field">Encontro
+        <select value={choice} disabled={saving || !options.length} onChange={event => setChoice(event.target.value)}>
+          <option value="" disabled>Selecione um encontro</option>
+          {options.map(item => <option key={item.id} value={item.id}>
+            {item.name} · {new Date(item.createdAt).toLocaleDateString('pt-BR')}
+          </option>)}
+        </select>
+      </label>
+      <div className="host-repertorio-actions">
+        <button type="submit" disabled={saving || !choice || choice === current?.id || !options.some(item => item.id === choice)}>
+          {saving ? 'Salvando…' : 'Destacar para todos'}
+        </button>
+        <button type="button" disabled={saving} onClick={() => setReload(value => value + 1)}>Atualizar lista</button>
+      </div>
+    </form>
+    {error && <p role="alert">{error}</p>}
+  </div>;
 }

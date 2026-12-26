@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.48.0] - 2026-12-26
+
+- Configurações permite trocar o encontro em destaque para todos. O cabeçalho, o ranking e o QR Code acompanham o destaque global do Repertório conectado, mesmo com um convite antigo salvo.
+
 ## [1.47.5] - 2026-12-26
 
 - Na listagem, Page Down avança uma página e Page Up volta uma página.

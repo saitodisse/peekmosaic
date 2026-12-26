@@ -1,6 +1,7 @@
 export const REPERTORIO_ORIGIN_KEY = 'peekmosaic:repertorio-origin:v1';
 
 export interface FeaturedMeeting {
+  inviteUrl?: string;
   id: string;
   name: string;
   rankingUrl: string;
@@ -146,7 +147,9 @@ async function fetchMeeting(origin: string, path: string, signal?: AbortSignal):
     throw new Error('Os links do encontro apontam para outra instância.');
   }
   const { items } = await fetchRankingPage(rankingApiUrl.href, 10, null, signal);
-  return { id: candidate.id, name: candidate.name, rankingUrl: rankingUrl.href, rankingApiUrl: rankingApiUrl.href, items };
+  const inviteUrl = typeof candidate.inviteUrl === 'string' && candidate.inviteUrl.startsWith(base + '/e/')
+    && /^[/]e[/][A-Za-z0-9_-]+$/.test(candidate.inviteUrl.slice(base.length)) ? candidate.inviteUrl : undefined;
+  return { inviteUrl, id: candidate.id, name: candidate.name, rankingUrl: rankingUrl.href, rankingApiUrl: rankingApiUrl.href, items };
 }
 
 async function fetchRankingPage(url: string, limit: number, cursor: string | null, signal?: AbortSignal) {
