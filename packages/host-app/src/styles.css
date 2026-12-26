@@ -210,7 +210,7 @@ a { color: var(--pm-link); }
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: max(14px, 1.3125rem);
+  font-size: calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1));
   line-height: 1.45;
 }
 
@@ -221,7 +221,7 @@ a { color: var(--pm-link); }
   border-radius: 8px;
   background: transparent;
   color: var(--toast-accent);
-  font-size: max(14px, 2.0625rem);
+  font-size: calc(max(14px, 2.0625rem) * var(--pm-settings-scale, 1));
   cursor: pointer;
 }
 
@@ -1319,7 +1319,7 @@ a { color: var(--pm-link); }
 .host-tab-panel-heading {
   margin: 0;
   color: var(--pm-link);
-  font-size: max(14px, 1.03125rem);
+  font-size: calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1));
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1329,7 +1329,7 @@ a { color: var(--pm-link); }
   display: grid;
   gap: 6px;
   color: var(--pm-muted);
-  font-size: max(14px, 1.125rem);
+  font-size: calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1));
   font-weight: 600;
 }
 
@@ -1340,13 +1340,13 @@ a { color: var(--pm-link); }
   background: var(--pm-field);
   color: var(--pm-text);
   font: inherit;
-  font-size: max(14px, 1.21875rem);
+  font-size: calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1));
   resize: vertical;
 }
 
 .host-tab-field-help {
   color: var(--pm-muted);
-  font-size: max(14px, 1.03125rem);
+  font-size: calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1));
   font-weight: 400;
   line-height: 1.4;
 }
@@ -1364,7 +1364,7 @@ a { color: var(--pm-link); }
   background: var(--pm-primary);
   color: var(--pm-primary-text);
   cursor: pointer;
-  font-size: max(14px, 1.125rem);
+  font-size: calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1));
   font-weight: 650;
   line-height: 1.25;
 }
@@ -1398,14 +1398,14 @@ a { color: var(--pm-link); }
 .host-tab-text {
   white-space: pre-wrap;
   font-family: var(--pm-font-mono);
-  font-size: max(14px, 1.3125rem);
+  font-size: calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1));
 }
 
 .host-tab-items {
   display: grid;
   gap: 8px;
   margin: 14px 0 0;
-  font-size: max(14px, 1.21875rem);
+  font-size: calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1));
 }
 
 .host-tab-item {
@@ -1463,7 +1463,7 @@ a { color: var(--pm-link); }
   display: block;
   color: var(--pm-success);
   font-family: var(--pm-font-mono);
-  font-size: max(14px, 1.03125rem);
+  font-size: calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1));
 }
 
 .host-tab-json header h4 {
@@ -1471,7 +1471,7 @@ a { color: var(--pm-link); }
   overflow: hidden;
   color: var(--pm-text);
   font-family: var(--pm-font-mono);
-  font-size: max(14px, 1.21875rem);
+  font-size: calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1));
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1484,7 +1484,7 @@ a { color: var(--pm-link); }
   padding: 18px;
   color: var(--pm-muted);
   font-family: var(--pm-font-mono);
-  font-size: max(14px, 1.21875rem);
+  font-size: calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1));
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1494,7 +1494,7 @@ a { color: var(--pm-link); }
   margin: 0;
   padding: 18px;
   color: var(--pm-muted);
-  font-size: max(14px, 1.21875rem);
+  font-size: calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1));
   line-height: 1.55;
 }
 
@@ -1521,7 +1521,7 @@ a { color: var(--pm-link); }
 .host-tab-field-value {
   color: var(--pm-link);
   font-family: var(--pm-font-mono);
-  font-size: max(14px, 1.03125rem);
+  font-size: calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1));
 }
 
 .host-tab-range {
@@ -1536,7 +1536,7 @@ a { color: var(--pm-link); }
   align-items: center;
   gap: 8px;
   color: var(--pm-muted);
-  font-size: max(14px, 1.125rem);
+  font-size: calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1));
   font-weight: 600;
   cursor: pointer;
 }
@@ -1604,7 +1604,7 @@ a { color: var(--pm-link); }
 }
 
 .host-archive-drop-title {
-  font-size: max(14px, 1.3125rem);
+  font-size: calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1));
 }
 
 .host-archive-input.is-dragging .host-archive-drop-zone {
@@ -1630,7 +1630,7 @@ a { color: var(--pm-link); }
   background: var(--pm-field);
   color: var(--pm-text);
   font: inherit;
-  font-size: max(14px, 1rem);
+  font-size: calc(max(14px, 1rem) * var(--pm-settings-scale, 1));
   text-align: start;
   cursor: pointer;
 }
@@ -1676,7 +1676,7 @@ a { color: var(--pm-link); }
   color: var(--pm-primary-text);
   cursor: pointer;
   font: inherit;
-  font-size: max(14px, 1.3125rem);
+  font-size: calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1));
   font-weight: 700;
 }
 .host-tab-panel.is-compact .host-tab-panel-disclosure { grid-column: 2; grid-row: 1; }
@@ -1701,8 +1701,14 @@ a { color: var(--pm-link); }
 }
 
 /* PeekMosaic visual system */
-.host-settings-page { padding-top: 4px; }
-.host-settings-page h1 { margin: 0 0 1rem; }
+.host-settings-page,
+.host-settings-toast { --pm-settings-scale: .7; }
+.host-settings-page {
+  padding-top: 4px;
+  font-size: calc(1em * var(--pm-settings-scale));
+}
+.host-settings-page small { font-size: .85em; }
+.host-settings-page h1 { margin: 0 0 1rem; font-size: calc(var(--pm-page-title-size) * var(--pm-settings-scale)); }
 .host-addon-batch-update { margin-bottom: 1rem; }
 .host-addon-batch-update button {
   padding: 10px 16px;
@@ -1726,7 +1732,7 @@ a { color: var(--pm-link); }
   border-radius: 10px;
   background: var(--pm-catalog-card);
 }
-.host-repertorio-settings h2 { margin: 0 0 0.3rem; font-size: 1.1rem; }
+.host-repertorio-settings h2 { margin: 0 0 0.3rem; font-size: calc(1.1rem * var(--pm-settings-scale, 1)); }
 .host-repertorio-settings p { margin: 0; line-height: 1.45; }
 .host-repertorio-settings > div p,
 .host-repertorio-settings small { color: var(--pm-muted); }
@@ -1754,7 +1760,7 @@ a { color: var(--pm-link); }
   cursor: pointer;
 }
 .host-repertorio-actions .host-repertorio-clear { background: transparent; color: var(--pm-text); }
-.host-repertorio-status { font-size: 0.9rem; }
+.host-repertorio-status { font-size: calc(0.9rem * var(--pm-settings-scale, 1)); }
 .host-repertorio-error { color: var(--pm-danger); }
 .host-repertorio-preview {
   display: grid;
@@ -1763,7 +1769,7 @@ a { color: var(--pm-link); }
   border-top: 1px solid var(--pm-catalog-border);
 }
 .host-repertorio-preview > div:first-child { display: grid; gap: 0.15rem; }
-.host-repertorio-preview > div:first-child span { color: var(--pm-muted); font-size: 0.85rem; }
+.host-repertorio-preview > div:first-child span { color: var(--pm-muted); font-size: calc(0.85rem * var(--pm-settings-scale, 1)); }
 .host-repertorio-preview > a { justify-self: start; color: var(--pm-accent); font-weight: 700; }
 .host-brand-settings-panel {
   margin-block-end: 1rem;
@@ -1798,7 +1804,7 @@ a { color: var(--pm-link); }
 .host-brand-settings legend { font-weight: 700; }
 .host-brand-settings-field { display: grid; gap: 0.25rem; min-width: 0; }
 .host-brand-labels { display: grid; gap: 0.5rem; width: 100%; min-width: 0; }
-.host-brand-labels textarea { width: 100%; resize: vertical; font: 1rem/1.5 var(--pm-font-mono); tab-size: 2; }
+.host-brand-labels textarea { width: 100%; resize: vertical; font: calc(1rem * var(--pm-settings-scale, 1))/1.5 var(--pm-font-mono); tab-size: 2; }
 .host-brand-cues { display: grid; gap: 0.75rem; padding-inline-start: 1.75rem; margin: 0; }
 .host-brand-cues li > label { display: inline-grid; vertical-align: bottom; margin-inline-end: 0.5rem; }
 .host-brand-cues :is(input, select) { margin-block-end: 0.25rem; }
@@ -1896,7 +1902,7 @@ a { color: var(--pm-link); }
 
 .host-addon-card-identity strong {
   display: block;
-  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-size: calc(clamp(1.5rem, 2.5vw, 2rem) * var(--pm-settings-scale, 1));
   line-height: 1.2;
 }
 
@@ -1906,7 +1912,7 @@ a { color: var(--pm-link); }
   gap: 4px 12px;
   margin-top: 4px;
   color: var(--pm-muted);
-  font-size: max(14px, 1rem);
+  font-size: calc(max(14px, 1rem) * var(--pm-settings-scale, 1));
   font-weight: 500;
 }
 
@@ -1918,7 +1924,7 @@ a { color: var(--pm-link); }
   border-radius: 8px;
   background: var(--pm-primary);
   color: var(--pm-primary-text);
-  font-size: max(14px, 1.125rem);
+  font-size: calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1));
   font-weight: 700;
 }
 
@@ -1937,7 +1943,7 @@ a { color: var(--pm-link); }
 
 .host-addon-card-description {
   color: var(--pm-muted);
-  font-size: max(14px, 1.125rem);
+  font-size: calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1));
 }
 
 .host-addon-card-actions {
@@ -1957,7 +1963,7 @@ a { color: var(--pm-link); }
   background: var(--pm-subtle);
   color: var(--pm-text);
   font: inherit;
-  font-size: max(14px, 1.0625rem);
+  font-size: calc(max(14px, 1.0625rem) * var(--pm-settings-scale, 1));
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -1996,7 +2002,7 @@ a { color: var(--pm-link); }
   box-sizing: border-box;
   min-height: 44px;
   padding: 10px 0;
-  font-size: max(14px, 1.125rem);
+  font-size: calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1));
   font-weight: 700;
   cursor: pointer;
 }

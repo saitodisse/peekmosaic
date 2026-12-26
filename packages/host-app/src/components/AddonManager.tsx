@@ -146,14 +146,14 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
     if (!pendingInstallation) return null;
     return (
       <section aria-label="Review before installation" style={{ margin: '0 0 12px', padding: 18, border: '1px solid var(--pm-border-strong)', borderRadius: 10, background: 'var(--pm-surface)' }}>
-        <h2 style={{ margin: '0 0 6px', color: 'var(--pm-text)', fontSize: 'max(14px, 2.25rem)', lineHeight: 1.15 }}>{pendingInstallation.manifest.name}</h2>
-        <p style={{ margin: '0 0 16px', color: 'var(--pm-muted)', fontSize: 'max(14px, 1.3125rem)', lineHeight: 1.5 }}>{pendingInstallation.manifest.description}</p>
+        <h2 style={{ margin: '0 0 6px', color: 'var(--pm-text)', fontSize: 'calc(max(14px, 2.25rem) * var(--pm-settings-scale, 1))', lineHeight: 1.15 }}>{pendingInstallation.manifest.name}</h2>
+        <p style={{ margin: '0 0 16px', color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1))', lineHeight: 1.5 }}>{pendingInstallation.manifest.description}</p>
         <div ref={pendingReviewRef} tabIndex={-1} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 0 18px' }}>
-          <button type="button" onClick={() => void acceptPendingInstallation()} disabled={busy} style={{ padding: '10px 14px', border: 'none', borderRadius: 8, background: 'var(--pm-primary)', color: 'var(--pm-primary-text)', cursor: busy ? 'wait' : 'pointer', fontSize: 'max(14px, 1.21875rem)', fontWeight: 700 }}>Install and accept contract</button>
-          <button type="button" onClick={() => setPendingInstallation(null)} disabled={busy} style={{ padding: '10px 14px', border: '1px solid var(--pm-border)', borderRadius: 8, background: 'var(--pm-subtle)', color: 'var(--pm-muted)', cursor: busy ? 'wait' : 'pointer', fontSize: 'max(14px, 1.21875rem)' }}>Cancel</button>
+          <button type="button" onClick={() => void acceptPendingInstallation()} disabled={busy} style={{ padding: '10px 14px', border: 'none', borderRadius: 8, background: 'var(--pm-primary)', color: 'var(--pm-primary-text)', cursor: busy ? 'wait' : 'pointer', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))', fontWeight: 700 }}>Install and accept contract</button>
+          <button type="button" onClick={() => setPendingInstallation(null)} disabled={busy} style={{ padding: '10px 14px', border: '1px solid var(--pm-border)', borderRadius: 8, background: 'var(--pm-subtle)', color: 'var(--pm-muted)', cursor: busy ? 'wait' : 'pointer', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))' }}>Cancel</button>
         </div>
-        <h3 style={{ margin: '0 0 6px', color: 'var(--pm-text)', fontSize: 'max(14px, 1.40625rem)' }}>Review the contract before installing</h3>
-        <p style={{ margin: '0 0 16px', color: 'var(--pm-muted)', fontSize: 'max(14px, 1.21875rem)', lineHeight: 1.5 }}>Installation is activated only after this acceptance. If the manifest changes before confirmation, the host will request a new review.</p>
+        <h3 style={{ margin: '0 0 6px', color: 'var(--pm-text)', fontSize: 'calc(max(14px, 1.40625rem) * var(--pm-settings-scale, 1))' }}>Review the contract before installing</h3>
+        <p style={{ margin: '0 0 16px', color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))', lineHeight: 1.5 }}>Installation is activated only after this acceptance. If the manifest changes before confirmation, the host will request a new review.</p>
         <AddonContractView
           manifest={pendingInstallation.manifest}
           manifestUrl={pendingInstallation.manifestUrl}
@@ -220,13 +220,13 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
         }}
       >
         <div style={{ flex: '1 1 360px', minWidth: 0 }}>
-          <strong style={{ display: 'block', color: 'var(--pm-text)', fontSize: 'max(14px, 1.21875rem)', marginBottom: 3 }}>{suggestion.title}{suggestion.version ? ` · v${suggestion.version}` : ''} <AddonReleaseDate manifestUrl={suggestion.manifestUrl} /></strong>
+          <strong style={{ display: 'block', color: 'var(--pm-text)', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))', marginBottom: 3 }}>{suggestion.title}{suggestion.version ? ` · v${suggestion.version}` : ''} <AddonReleaseDate manifestUrl={suggestion.manifestUrl} /></strong>
           <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 5 }}>
-            {isLatest && <span style={{ color: 'var(--pm-link)', fontSize: 'max(14px, 1.03125rem)', fontWeight: 600 }}>Latest available</span>}
-            {isInstalled && <span style={{ color: 'var(--pm-success)', fontSize: 'max(14px, 1.03125rem)', fontWeight: 600 }}>Installed{isDisabled ? ' · disabled' : ''}</span>}
+            {isLatest && <span style={{ color: 'var(--pm-link)', fontSize: 'calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1))', fontWeight: 600 }}>Latest available</span>}
+            {isInstalled && <span style={{ color: 'var(--pm-success)', fontSize: 'calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1))', fontWeight: 600 }}>Installed{isDisabled ? ' · disabled' : ''}</span>}
           </span>
-          <span style={{ display: 'block', color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)', lineHeight: 1.4, marginBottom: 4 }}>{suggestion.description}</span>
-          <code style={{ display: 'block', color: 'var(--pm-muted)', fontSize: 'max(14px, 1.03125rem)', overflowWrap: 'anywhere' }}>{suggestion.manifestUrl}</code>
+          <span style={{ display: 'block', color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))', lineHeight: 1.4, marginBottom: 4 }}>{suggestion.description}</span>
+          <code style={{ display: 'block', color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1))', overflowWrap: 'anywhere' }}>{suggestion.manifestUrl}</code>
           {upgradeFrom && <small>
             Ao atualizar, você aceita o contrato da versão indicada.{' '}
             <a href={suggestion.manifestUrl} target="_blank" rel="noreferrer">Ver manifesto</a>
@@ -240,7 +240,7 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
             onClick={() => copySuggestion(suggestion.manifestUrl)}
             disabled={busy}
             aria-label={`Copy ${suggestion.manifestUrl} to the URL field`}
-            style={{ padding: '7px 10px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-subtle)', color: 'var(--pm-muted)', cursor: busy ? 'wait' : 'pointer', fontSize: 'max(14px, 1.125rem)' }}
+            style={{ padding: '7px 10px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-subtle)', color: 'var(--pm-muted)', cursor: busy ? 'wait' : 'pointer', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))' }}
           >
             Copy
           </button>
@@ -256,7 +256,7 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
             }}
             disabled={busy || isInstalled}
             aria-label={upgradeFrom ? `${actionLabel} de ${suggestion.title}` : `${isOpen ? 'Close' : 'Install'} ${suggestion.manifestUrl}`}
-            style={{ padding: '7px 10px', border: 'none', borderRadius: 6, background: isInstalled ? 'var(--pm-success-tint)' : isOpen ? 'var(--pm-danger-tint)' : 'var(--pm-primary)', color: isInstalled ? 'var(--pm-success)' : isOpen ? 'var(--pm-danger)' : 'var(--pm-primary-text)', cursor: busy ? 'wait' : isInstalled ? 'default' : 'pointer', fontSize: 'max(14px, 1.125rem)', fontWeight: 600, opacity: busy || isInstalled ? 0.6 : 1 }}
+            style={{ padding: '7px 10px', border: 'none', borderRadius: 6, background: isInstalled ? 'var(--pm-success-tint)' : isOpen ? 'var(--pm-danger-tint)' : 'var(--pm-primary)', color: isInstalled ? 'var(--pm-success)' : isOpen ? 'var(--pm-danger)' : 'var(--pm-primary-text)', cursor: busy ? 'wait' : isInstalled ? 'default' : 'pointer', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))', fontWeight: 600, opacity: busy || isInstalled ? 0.6 : 1 }}
           >
             {actionLabel}
           </button>
@@ -288,7 +288,7 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
       {children}
     <div className="host-addon-manager">
       <section id={ADDON_INSTALL_SECTION_ID} style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 'max(14px, 1.3125rem)', fontWeight: 600, marginBottom: 8, color: 'var(--pm-muted)' }}>
+        <h2 style={{ fontSize: 'calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1))', fontWeight: 600, marginBottom: 8, color: 'var(--pm-muted)' }}>
           Add add-on by URL
         </h2>
         <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -311,7 +311,7 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
               borderRadius: 8,
               background: 'var(--pm-subtle)',
               color: 'var(--pm-text)',
-              fontSize: 'max(14px, 1.21875rem)',
+              fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))',
             }}
           />
           <button
@@ -324,7 +324,7 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
               background: 'var(--pm-primary)',
               color: 'var(--pm-primary-text)',
               cursor: busy ? 'wait' : 'pointer',
-              fontSize: 'max(14px, 1.21875rem)',
+              fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))',
               fontWeight: 600,
               opacity: busy ? 0.6 : 1,
             }}
@@ -332,20 +332,20 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
             {busy ? 'Reading...' : 'View contract'}
           </button>
         </form>
-        {error && <p role="alert" style={{ color: 'var(--pm-danger)', fontSize: 'max(14px, 1.125rem)', margin: '8px 0 0' }}>{error}</p>}
+        {error && <p role="alert" style={{ color: 'var(--pm-danger)', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))', margin: '8px 0 0' }}>{error}</p>}
       </section>
 
       {pendingInstallation && !pendingIsLocalSuggestion && renderPendingReview()}
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 'max(14px, 1.3125rem)', fontWeight: 600, marginBottom: 8, color: 'var(--pm-muted)' }}>
+        <h2 style={{ fontSize: 'calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1))', fontWeight: 600, marginBottom: 8, color: 'var(--pm-muted)' }}>
           Installed add-ons
         </h2>
-        <p style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.21875rem)', lineHeight: 1.5, margin: '0 0 12px' }}>
+        <p style={{ color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))', lineHeight: 1.5, margin: '0 0 12px' }}>
           Add-ons that declare search let you adjust how many results appear on each page of the main list.
         </p>
         {addons.length === 0 ? (
-          <p style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.21875rem)', margin: 0 }}>No add-ons installed.</p>
+          <p style={{ color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))', margin: 0 }}>No add-ons installed.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {addons.map((addon) => (
@@ -371,10 +371,10 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
       </section>
 
       <section aria-label="Available manifests" style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 'max(14px, 1.3125rem)', fontWeight: 600, marginBottom: 8, color: 'var(--pm-muted)' }}>
+        <h2 style={{ fontSize: 'calc(max(14px, 1.3125rem) * var(--pm-settings-scale, 1))', fontWeight: 600, marginBottom: 8, color: 'var(--pm-muted)' }}>
           Available manifests
         </h2>
-        <p style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.21875rem)', lineHeight: 1.5, margin: '0 0 12px' }}>
+        <p style={{ color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))', lineHeight: 1.5, margin: '0 0 12px' }}>
           Titles and summaries come from each `manifest.json`, without importing or executing the add-on.
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -384,12 +384,12 @@ export function AddonManager({ addons, children, onResourcesChanged, disabledAdd
             const heading = visible.find((suggestion) => !olderUrls.has(suggestion.manifestUrl)) ?? visible[0] ?? group[0];
             return (
               <section key={heading.id ?? heading.manifestUrl} aria-label={heading.title} style={{ borderTop: '1px solid var(--pm-border)', paddingTop: 12 }}>
-                <h3 style={{ margin: '0 0 8px', color: 'var(--pm-muted)', fontSize: 'max(14px, 1.21875rem)', fontWeight: 600 }}>{heading.title}</h3>
+                <h3 style={{ margin: '0 0 8px', color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.21875rem) * var(--pm-settings-scale, 1))', fontWeight: 600 }}>{heading.title}</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {visible.map(renderSuggestion)}
                   {older.length > 0 && (
                     <details>
-                      <summary style={{ color: 'var(--pm-muted)', cursor: 'pointer', fontSize: 'max(14px, 1.125rem)', padding: '6px 0' }}>More versions ({older.length})</summary>
+                      <summary style={{ color: 'var(--pm-muted)', cursor: 'pointer', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))', padding: '6px 0' }}>More versions ({older.length})</summary>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
                         {older.map(renderSuggestion)}
                       </div>

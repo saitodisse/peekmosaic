@@ -86,7 +86,7 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
       <div id={disclosureId} hidden={!expanded}>
       {searchTypes.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--pm-border)' }}>
-          <label htmlFor={searchLimitInputId} style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)' }}>
+          <label htmlFor={searchLimitInputId} style={{ color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))' }}>
             Results per page ({searchTypes.join(', ')})
           </label>
           <input
@@ -100,21 +100,21 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
             onClick={(event) => event.currentTarget.select()}
             onChange={(event) => onSearchLimitChange(addon.manifestUrl, parseSearchLimitInput(event.target.value))}
             aria-label={`Maximum search results for ${addon.manifest.name}`}
-            style={{ width: 72, padding: '6px 8px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-field)', color: 'var(--pm-text)', font: 'inherit', fontSize: 'max(14px, 1.125rem)' }}
+            style={{ width: 72, padding: '6px 8px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-field)', color: 'var(--pm-text)', font: 'inherit', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))' }}
           />
-          <span style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.03125rem)' }}>Empty uses the default of 10.</span>
+          <span style={{ color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.03125rem) * var(--pm-settings-scale, 1))' }}>Empty uses the default of 10.</span>
         </div>
       )}
       {searchLanguages.length > 1 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--pm-border)' }}>
-          <label htmlFor={searchLanguageInputId} style={{ color: 'var(--pm-muted)', fontSize: 'max(14px, 1.125rem)' }}>Search language</label>
+          <label htmlFor={searchLanguageInputId} style={{ color: 'var(--pm-muted)', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))' }}>Search language</label>
           <select
             id={searchLanguageInputId}
             value={selectedSearchLanguage}
             onChange={(event) => onSearchLanguageChange(addon.manifestUrl, event.target.value)}
             disabled={addon.status !== 'ready'}
             aria-label={`Search language for ${addon.manifest.name}`}
-            style={{ minWidth: 132, padding: '6px 8px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-surface)', color: 'var(--pm-text)', font: 'inherit', fontSize: 'max(14px, 1.125rem)' }}
+            style={{ minWidth: 132, padding: '6px 8px', border: '1px solid var(--pm-border)', borderRadius: 6, background: 'var(--pm-surface)', color: 'var(--pm-text)', font: 'inherit', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))' }}
           >
             {searchLanguages.map((language) => (
               <option key={language} value={language}>{language === 'pt' ? 'Portuguese (pt)' : language === 'en' ? 'English (en)' : language}</option>
@@ -130,8 +130,8 @@ export function AddonCard({ addon, busy = false, onResourcesChanged, enabled, on
         </details>
       )}
       </div>
-      {addon.status === 'blocked' && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'max(14px, 1.125rem)' }}>Blocked until a required dependency becomes available{addon.blockReason ? `: ${addon.blockReason}` : '.'}</p>}
-      {reviewRequired && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'max(14px, 1.125rem)' }}>The contract changed since the last acceptance. Review the JSON below before enabling.</p>}
+      {addon.status === 'blocked' && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))' }}>Blocked until a required dependency becomes available{addon.blockReason ? `: ${addon.blockReason}` : '.'}</p>}
+      {reviewRequired && <p role="status" style={{ margin: '12px 0 0', color: 'var(--pm-warning)', fontSize: 'calc(max(14px, 1.125rem) * var(--pm-settings-scale, 1))' }}>The contract changed since the last acceptance. Review the JSON below before enabling.</p>}
     </div>
   );
 }
