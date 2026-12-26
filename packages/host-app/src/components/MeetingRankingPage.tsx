@@ -541,9 +541,6 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
                 Votar na próxima música
               </button>
             </div>
-            <button type="button" className="host-end-meeting" disabled={sending || !round} onClick={() => void sendLive('end')}>
-              Encerrar encontro
-            </button>
             <span className="host-meeting-live-status" aria-live="polite">
               {sending ? 'Enviando…' : !round ? 'Conectando ao encontro…' : active ? '' : liveStatus}
             </span>
@@ -582,6 +579,9 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
             ))}
           </ol>
         )}
+        <button type="button" className="host-end-meeting" disabled={sending || !round} onClick={() => void sendLive('end')}>
+          Encerrar encontro
+        </button>
       </section>
     </div>
   );

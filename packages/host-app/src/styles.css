@@ -3714,13 +3714,15 @@ button.host-meeting-invite-preview,
 }
 @keyframes host-recording { 50% { opacity: .42; } }
 
-.host-meeting-ranking-sync .host-end-meeting {
+.host-end-meeting {
+  display: block;
+  margin: 1rem 0 0 auto;
   min-height: 44px;
   padding: .5rem .75rem;
-  border: 1px solid currentColor;
-  border-radius: .625rem;
-  background: var(--pm-surface);
-  color: var(--pm-primary);
+  border: 0;
+  background: transparent;
+  color: var(--pm-danger);
+  font-size: .875rem;
   cursor: pointer;
 }
 .host-end-meeting:hover:enabled { text-decoration: underline; }

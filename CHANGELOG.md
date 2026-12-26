@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.49.1] - 2026-12-26
+
+- “Encerrar encontro” aparece em vermelho discreto no fim do ranking, com a mesma confirmação.
+
 ## [1.49.0] - 2026-12-26
 
 - A opção “Artistas do encontro” filtra o catálogo pelos artistas do ranking completo do encontro em destaque antes de dividir os resultados em páginas.
