@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.47.4] - 2026-12-26
+
+- O catálogo agora mostra 12 itens por padrão e oferece 6, 12, 18, 24, 30, 60 ou 120 itens por página para equilibrar a grade.
+
 ## [1.47.3] - 2026-12-26
 
 - Os nomes dos artistas nos cards do catálogo usam uma fonte cerca de 15% maior.

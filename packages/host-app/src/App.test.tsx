@@ -282,20 +282,21 @@ describe('App add-on bootstrap', () => {
 
   it('remembers the selected page size for searches without an explicit URL size', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
-    window.history.replaceState(null, '', '/?q=Jo%C3%A3o+Gilberto&page=2&size=5#/');
+    window.history.replaceState(null, '', '/?q=Jo%C3%A3o+Gilberto&page=2#/');
     await act(async () => root.render(<NuqsAdapter><App /></NuqsAdapter>));
     const pageSize = () => container.querySelector<HTMLSelectElement>('select[aria-label="Itens por página"]')!;
-    expect(pageSize().value).toBe('5');
+    expect(Array.from(pageSize().options, (option) => option.value)).toEqual(['6', '12', '18', '24', '30', '60', '120']);
+    expect(pageSize().value).toBe('12');
 
     await act(async () => {
-      pageSize().value = '6';
+      pageSize().value = '120';
       pageSize().dispatchEvent(new Event('change', { bubbles: true }));
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
-    expect(pageSize().value).toBe('6');
-    expect(new URLSearchParams(window.location.search).get('size')).toBe('6');
+    expect(pageSize().value).toBe('120');
+    expect(new URLSearchParams(window.location.search).get('size')).toBe('120');
     expect(new URLSearchParams(window.location.search).get('page')).toBeNull();
-    expect(window.localStorage.getItem('addons:state:host:search-page-size:v1')).toBe('6');
+    expect(window.localStorage.getItem('addons:state:host:search-page-size:v1')).toBe('120');
 
     async function reopenAt(path: string) {
       await act(async () => root.unmount());
@@ -305,28 +306,29 @@ describe('App add-on bootstrap', () => {
       return pageSize().value;
     }
 
-    expect(await reopenAt('/?q=Tom+Jobim&size=25#/')).toBe('25');
-    expect(await reopenAt('/?q=Tom+Jobim&size=6#/')).toBe('6');
-    expect(await reopenAt('/?q=Tom+Jobim#/')).toBe('6');
+    expect(await reopenAt('/?q=Tom+Jobim&size=18#/')).toBe('18');
+    expect(await reopenAt('/?q=Tom+Jobim&size=120#/')).toBe('120');
+    expect(await reopenAt('/?q=Tom+Jobim&size=25#/')).toBe('120');
+    expect(await reopenAt('/?q=Tom+Jobim#/')).toBe('120');
   });
 
   it('crosses catalogue page boundaries while reading articles', async () => {
-    const rows = Array.from({ length: 11 }, (_, index): search.SearchResultRow => ({
+    const rows = Array.from({ length: 121 }, (_, index): search.SearchResultRow => ({
       key: String(index), id: String(index), name: `Faixa ${index + 1}`, type: 'chart',
       url: `https://fixtures.test/charts/${index + 1}/content.txt`,
       sourceAddonId: 'fixture', sourceAddonName: 'Fixture', sourceManifestUrl: viewerUrl, description: '',
     }));
     vi.spyOn(search, 'searchPage').mockImplementation(async (_addons, _disabled, _query, page = 1) => ({
       page, collection: {
-        results: rows.slice((page - 1) * 5, page * 5),
+        results: rows.slice((page - 1) * 60, page * 60),
         errors: [], providerCount: 1,
-        pagination: { fixture: { loaded: page * 5, ...(page < 3 ? { next: String(page + 1) } : {}) } },
+        pagination: { fixture: { loaded: page * 60, ...(page < 3 ? { next: String(page + 1) } : {}) } },
       },
     }));
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
       String(input).endsWith('content.txt') ? new Response('Am F C G') : new Response(null, { status: 404 })));
     const articleHash = (track: number) => `#${resultRoute(rows[track - 1]!.url)}`;
-    window.history.replaceState(null, '', `/?q=Faixa&page=2&size=5${articleHash(9)}`);
+    window.history.replaceState(null, '', `/?q=Faixa&page=2&size=60${articleHash(119)}`);
     await act(async () => root.render(<NuqsAdapter><App /></NuqsAdapter>));
     await waitForArticle(container);
 
@@ -337,26 +339,26 @@ describe('App add-on bootstrap', () => {
       });
     };
     for (const [key, track, page] of [
-      ['ArrowRight', 10, '2'],
-      ['ArrowRight', 11, '3'],
-      ['ArrowRight', 11, '3'],
-      ['ArrowLeft', 10, '2'],
+      ['ArrowRight', 120, '2'],
+      ['ArrowRight', 121, '3'],
+      ['ArrowRight', 121, '3'],
+      ['ArrowLeft', 120, '2'],
     ] as const) {
       await press(key);
       expect(window.location.hash).toBe(articleHash(track));
       const params = new URLSearchParams(window.location.search);
       expect(params.get('page')).toBe(page);
       expect(params.get('q')).toBe('Faixa');
-      expect(params.get('size')).toBe('5');
+      expect(params.get('size')).toBe('60');
     }
     await press('Escape');
     expect(window.location.hash).toBe('#/');
     expect(container.querySelector('.host-catalog-pagination [aria-current="page"]')?.textContent).toBe('Página 2');
-    expect(document.activeElement?.getAttribute('data-result-index')).toBe('4');
+    expect(document.activeElement?.getAttribute('data-result-index')).toBe('59');
   });
 
   it('clears q on artist click and alphabetizes across provider pages before pagination', async () => {
-    window.history.replaceState(null, '', '/?q=Skank&artist=Skank&size=5#/');
+    window.history.replaceState(null, '', '/?q=Skank&artist=Skank&size=6#/');
     const row = (name: string): search.SearchResultRow => ({
       key: name, id: name, name, type: 'chart', url: `https://fixtures.test/${name}`,
       sourceAddonId: 'fixture', sourceAddonName: 'Fixture', sourceManifestUrl: viewerUrl,
@@ -374,17 +376,17 @@ describe('App add-on bootstrap', () => {
     });
     vi.spyOn(search, 'searchPage').mockImplementation(async (_addons, _disabled, _query, page) => ({
       page: page!, collection: {
-        results: (page === 1 ? ['Zulu', 'Vento', 'Sol', 'Mar', 'Lua'] : ['Água']).map(row),
+        results: (page === 1 ? ['Zulu', 'Vento', 'Sol', 'Mar', 'Lua'] : ['Água', 'X']).map(row),
         errors: [], providerCount: 1,
-        pagination: { fixture: { loaded: page === 1 ? 5 : 6, ...(page === 1 ? { next: 'second' } : {}) } },
+        pagination: { fixture: { loaded: page === 1 ? 5 : 7, ...(page === 1 ? { next: 'second' } : {}) } },
       },
     }));
     await act(async () => { root.render(<NuqsAdapter><App /></NuqsAdapter>); });
     const titles = () => [...container.querySelectorAll('.host-catalog-song')].map((link) => link.textContent);
     const cards = [...container.querySelectorAll<HTMLElement>('.host-catalog-card')];
-    expect(cards).toHaveLength(5);
+    expect(cards).toHaveLength(6);
     expect(container.querySelector('.host-catalog-card .host-catalog-versions')).toBeNull();
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
     expect(container.querySelector('.host-artist-hero h1')?.textContent).toBe('Skank');
     expect(container.querySelector('.host-artist-portrait img')?.getAttribute('src')).toBe('https://fixtures.test/skank.jpg');
     expect(cards[0]?.querySelector('img')?.getAttribute('src')).toBe('https://fixtures.test/%C3%81gua.jpg');
@@ -400,7 +402,7 @@ describe('App add-on bootstrap', () => {
       new KeyboardEvent('keydown', { key: `Arrow${direction}`, bubbles: true, cancelable: true }),
     );
     cards[0]!.focus();
-    for (const [direction, index] of [['Down', 1], ['Right', 4], ['Down', 4], ['Up', 3], ['Left', 0]] as const) {
+    for (const [direction, index] of [['Down', 1], ['Right', 4], ['Down', 5], ['Up', 4], ['Left', 1]] as const) {
       pressArrow(direction);
       expect(document.activeElement).toBe(cards[index]);
     }
@@ -410,7 +412,7 @@ describe('App add-on bootstrap', () => {
     pressArrow('Up');
     expect(document.activeElement).toBe(cards[2]);
     pressArrow('Right');
-    expect(document.activeElement).toBe(cards[2]);
+    expect(document.activeElement).toBe(cards[5]);
     columnCount = 1;
     cards[0]!.focus();
     pressArrow('Down');
@@ -426,7 +428,7 @@ describe('App add-on bootstrap', () => {
       pressArrow('Left');
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
     expect(document.activeElement?.getAttribute('data-result-index')).toBe('0');
     expect(new URLSearchParams(window.location.search).get('page')).toBeNull();
     await act(async () => {
@@ -436,7 +438,7 @@ describe('App add-on bootstrap', () => {
     expect([...container.querySelectorAll('thead th')].map((header) => header.textContent)).toEqual(['Música', 'Artista', 'Versões']);
     expect(container.querySelector('tbody tr:first-child .host-catalog-versions')?.textContent).toBe('3 versões');
     expect(container.querySelector('tbody tr:first-child img')?.getAttribute('src')).toBe('https://fixtures.test/%C3%81gua.jpg');
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Ver músicas de Skank"]')!.click();
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -444,7 +446,7 @@ describe('App add-on bootstrap', () => {
     expect(new URLSearchParams(window.location.search).get('q')).toBeNull();
     expect(new URLSearchParams(window.location.search).get('artist')).toBe('Skank');
     expect(container.querySelector<HTMLInputElement>('#global-addon-search')?.value).toBe('');
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Próxima página"]')!.click();
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -471,7 +473,7 @@ describe('App add-on bootstrap', () => {
     expect(titles()).toEqual(['Água', 'Vento']);
     expect(container.querySelector('tbody .host-catalog-detail:not(.host-catalog-category)')?.textContent).toBe('Álbum: Fixture');
     await chooseAlbum('');
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
 
     const filter = container.querySelector<HTMLDetailsElement>('.host-catalog-category-filter')!;
     filter.open = true;
@@ -511,7 +513,7 @@ describe('App add-on bootstrap', () => {
       clearCategories.click();
       await new Promise((resolve) => setTimeout(resolve, 80));
     });
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
     expect(new URLSearchParams(window.location.search).get('categories')).toBeNull();
     expect(new URLSearchParams(window.location.search).get('artist')).toBe('Skank');
     expect(container.querySelector('.host-catalog-clear-categories')).toBeNull();
@@ -521,9 +523,9 @@ describe('App add-on bootstrap', () => {
     });
     await clickCategory('.host-catalog-card .host-catalog-category button', 'MPB');
     browse.mockRestore();
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
     expect(new URLSearchParams(window.location.search).get('categories')).toBeNull();
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
 
     const artistSearch = container.querySelector<HTMLFormElement>('.host-artist-hero form')!;
     const songInput = artistSearch.querySelector('input')!;
@@ -551,7 +553,7 @@ describe('App add-on bootstrap', () => {
     });
     expect(new URLSearchParams(window.location.search).get('q')).toBeNull();
     expect(new URLSearchParams(window.location.search).get('artist')).toBe('Skank');
-    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento']);
+    expect(titles()).toEqual(['Água', 'Lua', 'Mar', 'Sol', 'Vento', 'X']);
 
     const brandLink = container.querySelector<HTMLAnchorElement>('a[aria-label="PeekMosaic, início"]')!;
     expect(container.querySelector('.host-site-header audio')).toBeNull();
