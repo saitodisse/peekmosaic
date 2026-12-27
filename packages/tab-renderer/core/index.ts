@@ -2,6 +2,7 @@
 export * from "./types";
 export {
   parseTab,
+  classifyPhysicalLine,
   TAB_RENDERER_PARSER_VERSION,
   TAB_RENDERER_AST_VERSION,
   STRICT_LINE_DIAGNOSTIC_CODES,

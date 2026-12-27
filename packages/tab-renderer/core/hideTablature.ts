@@ -31,30 +31,38 @@ function isComplement(line: string): boolean {
   return tokens.every((token) => parseChordSymbol(token) !== null || TECHNIQUES.test(token));
 }
 
-/** Removes recognized string diagrams and their adjacent captions, never lyric lines. */
-export function hideTablature(body: string): string {
-  const lines = body.split(/\r?\n/);
+/** Returns physical line positions for diagrams and their adjacent captions. */
+export function hiddenTablatureLineIndexes(body: string): Set<number> {
+  const lines = body.split(/\r\n|\r|\n/);
+  const normalizedLines = lines.map((line) => line.replace(/^\u200b+/, ''));
   const removed = new Set<number>();
   for (let start = 0; start < lines.length; start++) {
-    if (!STRING_LINE.test(lines[start])) continue;
+    if (!STRING_LINE.test(normalizedLines[start])) continue;
     let end = start;
-    while (end < lines.length && STRING_LINE.test(lines[end])) end++;
+    while (end < lines.length && STRING_LINE.test(normalizedLines[end])) end++;
     for (let index = start; index < end; index++) removed.add(index);
     for (let index = start - 1; index >= 0; index--) {
       if (removed.has(index)) break;
-      if (!lines[index].trim()) continue;
-      if (!isComplement(lines[index])) break;
+      if (!normalizedLines[index].trim()) continue;
+      if (!isComplement(normalizedLines[index])) break;
       removed.add(index);
-      if (TAB_TITLE.test(lines[index])) break;
+      if (TAB_TITLE.test(normalizedLines[index])) break;
     }
     for (let index = end; index < lines.length; index++) {
       if (removed.has(index)) break;
-      if (!lines[index].trim()) continue;
-      if (!isTabMetadata(lines[index])) break;
+      if (!normalizedLines[index].trim()) continue;
+      if (!isTabMetadata(normalizedLines[index])) break;
       removed.add(index);
     }
     start = end - 1;
   }
+  return removed;
+}
+
+/** Replaces recognized string diagrams and their adjacent captions with blank lines. */
+export function hideTablature(body: string): string {
+  const lines = body.split(/\r\n|\r|\n/);
+  const removed = hiddenTablatureLineIndexes(body);
   // Keep line positions and blank boundaries for diagnostics and section splitting.
   return lines.map((line, index) => removed.has(index) ? '' : line).join('\n');
 }

@@ -55,6 +55,14 @@ export function PreparedTab({ song, className, style }: { song: PreparedSong; cl
   );
 }
 
+export function OriginalLyricsTab({ text, className, style }: { text: string; className?: string; style: TabStyleConfig }) {
+  return (
+    <TabStyledContainer className={className} style={style} plainText>
+      {text}
+    </TabStyledContainer>
+  );
+}
+
 export const Tab = Object.assign(TabComponent, {
   Root: TabRoot,
   Section: TabSection,

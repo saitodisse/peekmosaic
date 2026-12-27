@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - A tabela do encontro permite excluir uma música para todos após confirmação administrativa. A navegação segue o ranking completo, sem músicas desabilitadas localmente.
 
+## [1.51.1] - 2026-12-27
+
+- Preserva as linhas em branco e o texto original no modo de leitura original com letras, inclusive ao ocultar tablaturas.
+- Publica Viewer 1.4.9 na release fixa de add-ons 1.30.1.
+
 ## [1.50.0] - 2026-12-26
 
 - O QR Code do convite ou ranking pode ser minimizado e restaurado pelo botão QR. O navegador lembra a escolha entre telas e libera a coluna lateral do ranking.

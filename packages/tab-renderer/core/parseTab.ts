@@ -235,6 +235,18 @@ function resolveLineKind(
   return classifyLine(raw, tokens);
 }
 
+/** Classifies one source line using the same rules as the parser's AST lines. */
+export function classifyPhysicalLine(raw: string, lineNumber = 1): ParsedTabLineKind {
+  const normalized = raw.replace(/^\u200b+/, '');
+  if (isPureSectionHeaderLine(normalized)) {
+    return 'section-header';
+  }
+
+  const tokens = tokenizeRawLine(normalized);
+  const diagnostic = buildLineDiagnostic(normalized, tokens, lineNumber);
+  return resolveLineKind(normalized, tokens, diagnostic);
+}
+
 function isRiffToken(token: ParsedTabToken): boolean {
   return token.kind === "DecorationToken" && isRiffReference(token.text);
 }

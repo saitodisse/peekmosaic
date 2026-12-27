@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { renderChart } from './render-chart';
 
+function renderedText(html: string): string {
+  const content = html.match(/<pre\b[^>]*>([\s\S]*?)<\/pre>/)?.[1] ?? '';
+  return content.replace(/<[^>]+>/g, '');
+}
+
 const CHART = [
   '[Verse]',
   'G        D',
@@ -41,6 +46,72 @@ describe('renderChart', () => {
     const lyricOnly = renderChart({ text: tight, settings: { displayMode: 'lyrics', transposeNumber: 1 } });
     expect(lyricOnly.html.replace(/<[^>]+>/g, '')).toContain('um  dia de sol');
     expect(lyricOnly.html).not.toContain('Bb/Eb');
+  });
+
+  it.each([0, 1, 3])('preserves %s literal blank lines in original lyrics-only output', (blankLines) => {
+    const betweenLyrics = '\n'.repeat(blankLines);
+    const text = `[Verse]\nCmaj7\n  first line${betweenLyrics}\nD7\n  second line`;
+    const rendered = renderChart({ text, clipboardSource: text, settings: { viewMode: 'o', displayMode: 'lyrics' } });
+
+    expect(renderedText(rendered.html)).toBe(`[Verse]\n  first line${'\n'.repeat(blankLines + 1)}  second line`);
+    expect(rendered.html).toMatch(/white-space:pre-wrap/);
+    expect(rendered.html).toMatch(/margin-top:0/);
+    expect(rendered.html).toMatch(/margin-bottom:0/);
+    expect(rendered.html).not.toContain('line-height:');
+    expect(rendered.html).not.toContain('Cmaj7');
+    expect(rendered.html).not.toContain('D7');
+  });
+
+  it('keeps pure titles and lyric indentation while dropping mixed chord titles in CRLF input', () => {
+    const text = '[Verse]\r\nC\r\n  first line\r\n\r\n[Outro] G\r\nD\r\n    final line';
+    const rendered = renderChart({ text, clipboardSource: text, settings: { viewMode: 'o', displayMode: 'lyrics' } });
+
+    expect(renderedText(rendered.html)).toBe('[Verse]\n  first line\n\n    final line');
+    expect(rendered.html).not.toContain('Outro');
+  });
+
+  it('projects clipboardSource instead of the simplified render text', () => {
+    const source = '[Verse]\nC#m7\n  source wording';
+    const text = '[Verse]\nC#m\n  simplified wording';
+    const rendered = renderChart({ text, clipboardSource: source, settings: { viewMode: 'o', displayMode: 'lyrics' } });
+
+    expect(renderedText(rendered.html)).toBe('[Verse]\n  source wording');
+    expect(rendered.clipboard?.diagnostics().source).toBe(source);
+    expect(rendered.clipboard?.currentText()).toContain('simplified wording');
+  });
+
+  it('falls back to the render text when clipboardSource is absent', () => {
+    const text = '[Verse]\nC#m7\n  render wording';
+    const rendered = renderChart({ text, settings: { viewMode: 'o', displayMode: 'lyrics' } });
+
+    expect(renderedText(rendered.html)).toBe('[Verse]\n  render wording');
+    expect(rendered.clipboard).toBeUndefined();
+  });
+
+  it('uses physical tab line positions when tablature hiding is toggled', () => {
+    const text = '[Intro]\n[Tab - Intro]\nE|--0--|\n\n[Verse]\nG\n  lyric';
+    const hidden = renderChart({ text, clipboardSource: text, settings: { viewMode: 'o', displayMode: 'lyrics', hideTablature: true } });
+    const shown = renderChart({ text, clipboardSource: text, settings: { viewMode: 'o', displayMode: 'lyrics', hideTablature: false } });
+
+    expect(renderedText(hidden.html)).toBe('[Intro]\n\n[Verse]\n  lyric');
+    expect(renderedText(shown.html)).toContain('E|--0--|');
+    expect(renderedText(shown.html)).toContain('[Tab - Intro]');
+  });
+
+  it('keeps chord output, extended layout, and both clipboard texts unchanged', () => {
+    const text = '[Verse]\nCmaj7\n  first line\nD7\n  second line';
+    const settings = { transposeNumber: 2 };
+    const originalMode = renderChart({ text, clipboardSource: text, settings: { ...settings, viewMode: 'o', displayMode: 'lyrics' } });
+    const extendedMode = renderChart({ text, clipboardSource: text, settings: { ...settings, viewMode: 'e', displayMode: 'lyrics' } });
+    const chordsMode = renderChart({ text, clipboardSource: text, settings: { ...settings, displayMode: 'chords' } });
+    const baseline = renderChart({ text, clipboardSource: text, settings });
+
+    expect(originalMode.clipboard?.diagnostics().source).toBe(text);
+    expect(originalMode.clipboard?.currentText()).toBe(baseline.clipboard?.currentText());
+    expect(extendedMode.html).toContain('data-tab-section');
+    expect(extendedMode.html).not.toContain('[Verse]');
+    expect(chordsMode.html).toContain('Dmaj7');
+    expect(chordsMode.html).toContain('E7');
   });
 
   it('reserves space between chords even when the lyric is hidden', () => {

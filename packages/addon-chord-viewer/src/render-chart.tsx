@@ -1,11 +1,13 @@
 /**
  * Renders a chart with the ported tab renderer.
  *
- * The HTML and the clipboard report use the same parsed and prepared song.
+ * The clipboard report always uses the parsed chart. Original-layout lyrics
+ * render their filtered physical source lines to keep blank lines intact.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PreparedTab } from './tab-renderer/react/Tab';
-import { parseTab, prepareSongFromParsedTab, summarizeParsedTab, transposeChordSymbol, transposeParsedTab } from '../../tab-renderer/core';
+import { PreparedTab, OriginalLyricsTab } from './tab-renderer/react/Tab';
+import { classifyPhysicalLine, parseTab, prepareSongFromParsedTab, summarizeParsedTab, transposeChordSymbol, transposeParsedTab } from '../../tab-renderer/core';
+import { hiddenTablatureLineIndexes } from '../../tab-renderer/core/hideTablature';
 import type { ParsedTab } from '../../tab-renderer/core/types';
 import { inferKey } from './chart-transform';
 import { formatChartSpacing } from './format-chart-spacing';
@@ -57,10 +59,25 @@ function chartColor(value: string, light: string, dark: string): string {
   return value === 'system' ? `light-dark(${light}, ${dark})` : value;
 }
 
+function projectOriginalLyrics(source: string, hideTabs: boolean): string {
+  const lines = source.split(/\r\n|\r|\n/);
+  const removed = hideTabs ? hiddenTablatureLineIndexes(source) : new Set<number>();
+
+  return lines
+    .filter((line, index) => {
+      if (removed.has(index)) return false;
+      return classifyPhysicalLine(line, index + 1) !== 'chords';
+    })
+    .join('\n');
+}
+
 /** Parses and renders one chart, returning the HTML and its summary. */
 export function renderChart(request: RenderRequest): RenderedChart {
   const text = String(request?.text ?? '');
   const settings = normalizeSettings(request?.settings ?? {});
+  const originalLyrics = settings.viewMode === 'o' && settings.displayMode === 'lyrics'
+    ? projectOriginalLyrics(request?.clipboardSource ?? text, settings.hideTablature)
+    : undefined;
   const parsed = parseTab(text, { hideTablature: settings.hideTablature });
   const summary = summarizeParsedTab(parsed);
 
@@ -88,7 +105,9 @@ export function renderChart(request: RenderRequest): RenderedChart {
     sectionTitleColor: chartColor(settings.sectionTitleColor, '#843922', '#f4a261'),
     backgroundColor: chartColor(settings.backgroundColor, '#fffbf5', '#1d353f'),
   };
-  const html = renderToStaticMarkup(<PreparedTab song={prepared} style={style} />);
+  const html = originalLyrics === undefined
+    ? renderToStaticMarkup(<PreparedTab song={prepared} style={style} />)
+    : renderToStaticMarkup(<OriginalLyricsTab text={originalLyrics} style={style} />);
   const playedChords = summary.chordsFound.map((symbol) => transposeChordSymbol(symbol, settings.transposeNumber));
   const source = request?.clipboardSource;
   const clipboard: ChartClipboard | undefined = source === undefined ? undefined : {
