@@ -1,6 +1,6 @@
-import { webcrypto } from 'node:crypto';
+import { createHash, webcrypto } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { collectMeetingLyrics } from './meeting-lyrics';
+import { collectMeetingLyrics, collectMeetingLyricsRequest, collectReservedMeetingLyrics } from './meeting-lyrics';
 import type { SearchResultRow } from './search';
 
 it('syncs the full local principal record and keeps the cleaned lyrics for legacy readers', async () => {
@@ -60,6 +60,61 @@ it('shares the selected edited version with its revised text and checksum', asyn
       id: 'edited', text, checksum: expect.stringMatching(/^[a-f0-9]{64}$/),
     } }]);
     expect(record.text).toBe('Texto original');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('returns an instrumental version with source checksum and ignores an incompatible draft', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const source = 'https://catalog.example/main/content.txt';
+  const recordUrl = 'https://catalog.example/main/record.json';
+  const chartText = 'C   G\n';
+  const fetchLocalResource = vi.fn(async (url: RequestInfo | URL) => String(url) === recordUrl
+    ? Response.json({ text: chartText })
+    : Response.json({ playableVersion: { label: 'Principal' }, localChartRecordUrl: recordUrl,
+      chordChart: { rawTextChecksum: 'source-checksum' } }));
+  const drafts = { get: vi.fn(async () => ({ found: true, baseChecksum: 'old-checksum', text: 'Stale draft' })) };
+  const result = await collectMeetingLyricsRequest({ songId: 'song', title: 'Instrumental', artistName: 'Artista' },
+    async () => ({ url: source }) as SearchResultRow, fetchLocalResource, new AbortController().signal, undefined, drafts);
+  expect(result.outcome).toBe('ready');
+  if (result.outcome !== 'ready') return;
+  expect(result.chart.lyrics).toBe('');
+  expect(result.chart.chartRecord.text).toBe(chartText);
+  expect(result.chart.source).toEqual({ url: source.replace('.txt', '.json'), version: 'Principal:source-checksum',
+    checksum: createHash('sha256').update(chartText).digest('hex') });
+  expect(drafts.get).toHaveBeenCalledWith({ sourceUrl: source.replace('.txt', '.json') });
+  vi.unstubAllGlobals();
+});
+
+it('builds the strict completion payload without the catalogue-only songId', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  try {
+    const reservation = {
+      requestId: '37d7d48b-1e14-4121-8704-cc8f0bd964e2',
+      revision: '37d7d48b-1e14-4121-8704-cc8f0bd964e2',
+      generation: 1,
+      reservationToken: '1cb17dca-599b-43b8-a24e-8dab2b34a009',
+      attempt: 1,
+      baseRevision: null,
+      leaseExpiresAt: '2027-01-01T00:00:45.000Z',
+      round: 1,
+      automaticInitial: true,
+      song: { songId: '6ab0d14b-d88e-4cc7-b2e9-3c4f4140d0a5', title: 'Canção', artistName: 'Artista' },
+    } as const;
+    const chartText = 'C G\nVerso sintetico';
+    const sourceUrl = 'https://catalog.example/chart/main/content.txt';
+    const recordUrl = 'https://catalog.example/chart/main/record.json';
+    const fetchLocalResource = vi.fn(async (input: RequestInfo | URL) => String(input) === recordUrl
+      ? Response.json({ text: chartText })
+      : Response.json({ playableVersion: { label: 'Principal' }, localChartRecordUrl: recordUrl }));
+    const completion = await collectReservedMeetingLyrics(reservation,
+      async () => ({ url: sourceUrl }) as SearchResultRow,
+      fetchLocalResource, new AbortController().signal);
+
+    expect(completion).toMatchObject({ requestId: reservation.requestId, revision: reservation.revision,
+      generation: reservation.generation, reservationToken: reservation.reservationToken, outcome: 'ready' });
+    expect(completion).not.toHaveProperty('songId');
   } finally {
     vi.unstubAllGlobals();
   }

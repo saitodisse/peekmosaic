@@ -2,7 +2,8 @@ import { markChange } from '../backup-changes';
 import type { ChartDraftLookup } from '../preferred-chart-version';
 import { collectMeetingLyrics } from '../meeting-lyrics';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react';
-import { fetchFullRanking, integrationOptions, readRepertorioToken, isRankingContribution, localRepertorioOrigin, type FeaturedMeeting, type RankingItem, type RankingContribution } from '../repertorio-integration';
+import { fetchFullRanking, integrationOptions, readRepertorioToken, isRankingContribution, localRepertorioOrigin, REPERTORIO_AUTH_EVENT, REPERTORIO_ORIGIN_KEY, REPERTORIO_TOKEN_KEY, type FeaturedMeeting, type RankingItem, type RankingContribution } from '../repertorio-integration';
+import { chooserNamesBySong } from '../integration-ranking';
 import { href, Link, meetingSongFromRoute, meetingSongRoute, navigate, ROUTES } from '../router';
 import { httpUrl, type SearchResultRow } from '../search';
 import { MeetingInvite, type MeetingQrLink } from './MeetingInvite';
@@ -26,29 +27,29 @@ function savePreference(key: string, value: string) {
   try { localStorage.setItem(key, value); if (!key.startsWith('peekmosaic:meeting-contributions:')) markChange(key); } catch { /* Keep the current session usable without storage. */ }
 }
 
-function readCachedVoters(key: string): Map<string, RankingContribution[]> | undefined {
+function clearLegacyChooserCache() {
   try {
-    const value: unknown = JSON.parse(readPreference(key) ?? 'null');
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-
-    const voters = new Map<string, RankingContribution[]>();
-    for (const [songId, contributions] of Object.entries(value)) {
-      if (!Array.isArray(contributions) || !contributions.every(isRankingContribution)) return undefined;
-      voters.set(songId, contributions);
-    }
-    return voters;
-  } catch {
-    return undefined;
-  }
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+      .filter((key): key is string => key?.startsWith('peekmosaic:meeting-contributions:') === true);
+    for (const key of keys) localStorage.removeItem(key);
+  } catch { /* Cached names are ignored even when storage is unavailable. */ }
 }
 
-function VoterNames({ contributions }: { contributions: RankingContribution[] }) {
-  const votes = [...new Set(contributions.filter(({ choice }) => choice === 'vote').map(({ name }) => name))];
+function VoterNames({ names }: { names: string[] }) {
   return (
     <dl className="host-meeting-voters">
-      <div className="host-meeting-votes"><dt>Votaram</dt><dd>{votes.join(', ') || '—'}</dd></div>
+      <div className="host-meeting-votes"><dt>Votaram</dt><dd>{names.join(', ') || '—'}</dd></div>
     </dl>
   );
+}
+
+function ReadingChoosers({ names }: { names: string[] }) {
+  if (!names.length) return null;
+  const list = names.join(', ');
+  return <details className="host-reading-choosers">
+    <summary><span><strong>Escolha de:</strong> {list}</span></summary>
+    <p>{list}</p>
+  </details>;
 }
 
 type MeetingProps = {
@@ -67,11 +68,27 @@ export function MeetingRankingPage(props: MeetingProps) {
   const origin = new URL(props.meeting.rankingApiUrl).origin;
   const readCode = new URL(props.meeting.rankingUrl).pathname.match(/^\/r\/([a-zA-Z0-9_-]{20,40})$/)?.[1];
   const { onConnection, onEnded } = props;
-  const revision = useRef<string | undefined>(undefined);
+  const rankingRevision = useRef<string | undefined>(undefined);
+  const liveSnapshot = useRef<string | undefined>(undefined);
   const frame = useRef<HTMLIFrameElement>(null);
   const [round, setRound] = useState<number>();
   const [visible, show] = useState(false);
   const [refresh, update] = useState(0);
+  const [ended, setEnded] = useState(false);
+  const routeSongId = meetingSongFromRoute(props.route)?.songId;
+  const observedRouteSongId = useRef(routeSongId);
+  const autoRouteSongId = useRef<string | undefined>(undefined);
+  const manualSelection = useRef(routeSongId ? { songId: routeSongId, at: Date.now() } : undefined);
+  useEffect(() => {
+    if (observedRouteSongId.current === routeSongId) return;
+    observedRouteSongId.current = routeSongId;
+    if (!routeSongId) return;
+    if (autoRouteSongId.current === routeSongId) {
+      autoRouteSongId.current = undefined;
+      return;
+    }
+    manualSelection.current = { songId: routeSongId, at: Date.now() };
+  }, [routeSongId]);
   useEffect(() => {
     if (!readCode) return;
     let timer: number;
@@ -84,6 +101,7 @@ export function MeetingRankingPage(props: MeetingProps) {
       if (event.origin !== origin || !frame.current || event.source !== frame.current.contentWindow) return;
       const data = event.data;
       if (data?.type === 'repertorio-ended') {
+        setEnded(true);
         onEnded?.();
         return;
       }
@@ -92,15 +110,23 @@ export function MeetingRankingPage(props: MeetingProps) {
       watch();
       onConnection?.(true);
       show(data.active === true);
-      const snapshot = JSON.stringify([data.revision, data.round, data.id, data.active, data.playedAt]);
-      if (revision.current !== undefined && snapshot !== revision.current) update(n => n + 1);
-      revision.current = snapshot;
+      const nextSnapshot = JSON.stringify([data.revision, data.round, data.id, data.active, data.playedAt]);
+      const nextRevision = Number.isSafeInteger(data.revision) ? String(data.revision) : undefined;
+      const snapshotChanged = liveSnapshot.current !== undefined && liveSnapshot.current !== nextSnapshot;
+      const revisionChanged = nextRevision !== undefined && rankingRevision.current !== undefined
+        && rankingRevision.current !== nextRevision;
+      if (snapshotChanged || revisionChanged) update(n => n + 1);
+      liveSnapshot.current = nextSnapshot;
+      if (nextRevision !== undefined) rankingRevision.current = nextRevision;
       if (typeof data.winner !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.winner)
         || !data.playedAt || data.now - data.playedAt > 120000) return;
+      const manual = manualSelection.current;
+      if (manual && Date.now() - manual.at < 120000 && manual.songId !== data.winner) return;
       const key = 'played:' + data.id;
       if (sessionStorage.getItem(key)) return;
       sessionStorage.setItem(key, '1');
       update(n => n + 1);
+      if (routeSongId !== data.winner) autoRouteSongId.current = data.winner;
       navigate(meetingSongRoute(data.winner));
     }
     window.addEventListener('message', receive);
@@ -109,30 +135,30 @@ export function MeetingRankingPage(props: MeetingProps) {
       onConnection?.(undefined);
       window.removeEventListener('message', receive);
     };
-  }, [origin, readCode, onConnection, onEnded]);
+  }, [origin, readCode, routeSongId, onConnection, onEnded]);
   return <>
-    <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} round={round} active={visible} />
+    <MeetingContent key={props.meeting.rankingApiUrl} {...props} refresh={refresh} round={round} active={visible} ended={ended}
+      markManualSelection={songId => { manualSelection.current = { songId, at: Date.now() }; }} />
     {readCode && <iframe ref={frame} title="Votação ao vivo" aria-hidden={!visible} tabIndex={visible ? 0 : -1}
       className="host-live-screen" data-active={visible} referrerPolicy="no-referrer"
       src={origin + '/live/' + readCode + '?origin=' + encodeURIComponent(location.origin)} />}
   </>;
 }
 
-function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr, refresh, round, active }: MeetingProps & { refresh: number; round?: number; active: boolean }) {
+function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVersion, drafts, viewer, meetingQr, refresh, round, active, ended, markManualSelection }: MeetingProps & { refresh: number; round?: number; active: boolean; ended: boolean; markManualSelection: (songId: string) => void }) {
   const [items, setItems] = useState<RankingItem[]>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [table, setTable] = useState(() => readPreference(RANKING_VIEW_KEY) === 'table');
   const [showVoters, setShowVoters] = useState(() => readPreference(VOTERS_KEY) === 'show');
-  const voterCacheKey = `peekmosaic:meeting-contributions:v1:${meeting.rankingApiUrl}`;
-  const [voters, setVoters] = useState(() => readCachedVoters(voterCacheKey));
+  const [voters, setVoters] = useState<Map<string, string[]> | undefined>();
   const [connectionError, setConnectionError] = useState(false);
-  const [autoStatus, setAutoStatus] = useState('');
   const [lyricsStatus, setLyricsStatus] = useState('');
   const [syncingLyrics, setSyncingLyrics] = useState(false);
   const pendingConnection = useRef<{
-    popup: Window; request: string; controller: AbortController; total?: number; collected?: number; monitor: number;
+    popup: Window; request: string; controller: AbortController; generation: number; total?: number; collected?: number; monitor: number;
   } | null>(null);
+  const rankingGeneration = useRef(0);
   const [transposeStatus, setTransposeStatus] = useState<{ songId: string; text: string; failed?: boolean }>();
   const transposeTimers = useRef(new Map<string, number>());
   const queuedTranspose = useRef(new Map<string, number>());
@@ -158,6 +184,26 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
   }, [showRankingQr]);
   const repertorioOrigin = new URL(meeting.rankingApiUrl).origin;
   const localConductor = localRepertorioOrigin() === repertorioOrigin && window.location.port === '5280';
+
+  useEffect(() => {
+    const authorizationChanged = () => {
+      rankingGeneration.current++;
+      setVoters(undefined);
+      clearLegacyChooserCache();
+      setAttempt(value => value + 1);
+    };
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === null || event.key === REPERTORIO_TOKEN_KEY || event.key === REPERTORIO_ORIGIN_KEY) authorizationChanged();
+    };
+    window.addEventListener(REPERTORIO_AUTH_EVENT, authorizationChanged);
+    window.addEventListener('storage', storageChanged);
+    return () => {
+      window.removeEventListener(REPERTORIO_AUTH_EVENT, authorizationChanged);
+      window.removeEventListener('storage', storageChanged);
+    };
+  }, []);
+  useEffect(() => { if (ended) { setVoters(undefined); clearLegacyChooserCache(); } }, [ended]);
+  useEffect(() => () => clearLegacyChooserCache(), []);
 
   const [sending, setSending] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
@@ -185,6 +231,12 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
         setLiveStatus(result.error?.message ?? 'Não foi possível excluir a música.');
         return;
       }
+      setVoters(current => {
+        if (!current) return undefined;
+        const next = new Map(current);
+        next.delete(item.songId);
+        return next.size ? next : undefined;
+      });
       setLiveStatus(`“${item.title}” excluída do encontro.`);
       setAttempt(value => value + 1);
     } catch {
@@ -258,7 +310,8 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
   useEffect(() => {
     const receive = (event: MessageEvent<unknown>) => {
       const pending = pendingConnection.current;
-      if (!pending || event.origin !== repertorioOrigin || event.source !== pending.popup) return;
+      if (!pending || pending.generation !== rankingGeneration.current
+        || event.origin !== repertorioOrigin || event.source !== pending.popup) return;
       const message = event.data;
       if (!message || typeof message !== 'object' || !('type' in message)
         || !('request' in message) || message.request !== pending.request) return;
@@ -280,20 +333,20 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
       const data = message.data;
       if (!data || typeof data !== 'object' || !('meetingId' in data) || data.meetingId !== meeting.id
         || !('items' in data) || !Array.isArray(data.items)) return;
-      const names = new Map<string, RankingContribution[]>();
+      const chooserSources: { songId: string; contributions: RankingContribution[] }[] = [];
       const songs: { songId: string; title: string; artistName?: string }[] = [];
       for (const item of data.items as unknown[]) {
         if (!item || typeof item !== 'object' || !('songId' in item) || typeof item.songId !== 'string'
           || !('contributions' in item) || !Array.isArray(item.contributions)) continue;
         const contributions = item.contributions.filter(isRankingContribution).map(({ name, choice }) => ({ name, choice }));
-        names.set(item.songId, contributions);
+        chooserSources.push({ songId: item.songId, contributions });
         if ('title' in item && typeof item.title === 'string') {
           songs.push({ songId: item.songId, title: item.title,
             artistName: 'artistName' in item && typeof item.artistName === 'string' ? item.artistName : undefined });
         }
       }
-      setVoters(names);
-      savePreference(voterCacheKey, JSON.stringify(Object.fromEntries(names)));
+      const names = chooserNamesBySong(chooserSources, true);
+      setVoters(names.size ? names : undefined);
       setConnectionError(false);
       if (!('acceptsChartRecords' in data) || data.acceptsChartRecords !== true) {
         clearInterval(pending.monitor);
@@ -337,7 +390,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
       }
       pendingConnection.current = null;
     };
-  }, [localConductor, meeting.id, repertorioOrigin, voterCacheKey]);
+  }, [localConductor, meeting.id, repertorioOrigin]);
 
   const connectVoters = () => {
     const request = crypto.randomUUID();
@@ -355,7 +408,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
       setSyncingLyrics(false);
       setLyricsStatus('Conexão encerrada. Abra novamente para sincronizar as cifras.');
     }, 500);
-    pendingConnection.current = { popup, request, controller, monitor };
+    pendingConnection.current = { popup, request, controller, generation: rankingGeneration.current, monitor };
     setSyncingLyrics(true);
     setLyricsStatus('Aguardando a conexão administrativa…');
   };
@@ -366,104 +419,48 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
         {voters ? 'Atualizar votos e sincronizar cifras' : 'Conectar como administrador e sincronizar cifras'}
       </button>
       {error && <span role="alert">{error} Tentando novamente…</span>}
-      {autoStatus && !syncingLyrics && <span role="status">{autoStatus}</span>}
       {lyricsStatus && <span role="status">{lyricsStatus}</span>}
       {connectionError && <span role="alert">Permita a abertura da janela do Repertório.</span>}
     </>
   );
 
   const renderVoters = (id: string) => {
-    const contributions = voters?.get(id);
-    if (contributions) return <VoterNames contributions={contributions} />;
+    const names = voters?.get(id);
+    if (names) return <VoterNames names={names} />;
     return <span className="host-meeting-voter-unavailable">{voters ? 'Sem nomes nesta música.' : 'Consulta administrativa necessária.'}</span>;
   };
 
   useEffect(() => {
     const controller = new AbortController();
+    const generation = ++rankingGeneration.current;
     let retry: number | undefined;
+    setVoters(undefined);
+    clearLegacyChooserCache();
     const load = async () => {
       try {
         const ranking = await fetchFullRanking(meeting.rankingApiUrl,
           AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]));
-        if (controller.signal.aborted) return;
-        if (ranking.every(item => item.contributions !== undefined)) {
-          const names = new Map(ranking.map(item => [item.songId, item.contributions!]));
-          setVoters(names);
-          savePreference(voterCacheKey, JSON.stringify(Object.fromEntries(names)));
-        }
+        if (controller.signal.aborted || generation !== rankingGeneration.current) return;
+        const names = chooserNamesBySong(ranking, Boolean(readRepertorioToken(repertorioOrigin)));
+        setVoters(names.size ? names : undefined);
         setError(undefined);
         setItems(ranking);
       } catch (reason) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || generation !== rankingGeneration.current) return;
+        setVoters(undefined);
+        clearLegacyChooserCache();
         setError(reason instanceof Error ? reason.message : 'Falha ao atualizar o ranking.');
         retry = window.setTimeout(load, 10000);
       }
     };
     void load();
     return () => { controller.abort(); window.clearTimeout(retry); };
-  }, [attempt, meeting.rankingApiUrl, refresh, voterCacheKey]);
+  }, [attempt, meeting.rankingApiUrl, refresh, repertorioOrigin]);
 
   const selection = meetingSongFromRoute(route);
   const index = items?.findIndex((item) => item.songId === selection?.songId) ?? -1;
   const song = items?.[index];
   const playingSongId = song?.songId;
-  const published = useRef<{ ranking?: RankingItem[]; ids: Set<string> }>({ ids: new Set() });
-  const localReady = Boolean(viewer.fetchLocalResource);
-  useEffect(() => {
-    if (!items || !localReady || !readRepertorioToken(repertorioOrigin)) return;
-    if (published.current.ranking !== items) published.current = { ranking: items, ids: new Set() };
-    const sent = published.current.ids;
-    const missing = items.filter(item => !sent.has(item.songId))
-      .sort((a, b) => Number(b.hasLyrics === false) - Number(a.hasLyrics === false));
-    const selected = missing.findIndex(item => item.songId === playingSongId);
-    if (selected > 0) missing.unshift(...missing.splice(selected, 1));
-    if (!missing.length) {
-      if (!items.length) setAutoStatus('');
-      return;
-    }
-    const controller = new AbortController();
-    const { signal } = controller;
-    const { findChart, drafts, fetchLocalResource, viewProvider } = lyricsSources.current;
-    let retry: number | undefined;
-    async function sync() {
-      let failures = 0;
-      for (let i = 0; i < missing.length; i += 4) {
-        signal.throwIfAborted();
-        setAutoStatus(`Preparando cifras para os convidados… ${i} de ${missing.length}`);
-        const songs = missing.slice(i, i + 4).map(({ songId, title, artist, artistName }) =>
-          ({ songId, title, artistName: artist?.name ?? artistName }));
-        const charts = await collectMeetingLyrics(songs, findChart, fetchLocalResource, signal, () => {},
-          localConductor ? async url => (await viewProvider?.readingDetails?.({ url }))?.transposeNumber : undefined, drafts);
-        for (const chart of charts) {
-          signal.throwIfAborted();
-          if (sent.has(chart.songId)) continue;
-          try {
-            const options = integrationOptions(repertorioOrigin, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
-            const response = await fetch(meeting.rankingApiUrl + '/lyrics', {
-              ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ items: [chart] }),
-            });
-            if (!response.ok || (await response.json()).saved !== 1) throw new Error();
-            sent.add(chart.songId);
-          } catch {
-            signal.throwIfAborted();
-            failures++;
-          }
-        }
-      }
-      if (failures) throw new Error();
-      if (!signal.aborted) setAutoStatus(`Cifras enviadas aos convidados: ${sent.size} de ${items!.length}.` +
-        (sent.size < items!.length ? ' Algumas cifras não foram encontradas no catálogo local.' : ''));
-    }
-    const run = () => void sync().catch(() => {
-      if (signal.aborted) return;
-      setAutoStatus('Falha ao enviar cifras aos convidados. Nova tentativa em 15 segundos.');
-      retry = window.setTimeout(run, 15000);
-    });
-    run();
-    return () => { controller.abort(); window.clearTimeout(retry); };
-  }, [items, localReady, localConductor, meeting.rankingApiUrl, playingSongId, repertorioOrigin, findChart]);
-
   useEffect(() => {
     setPlaybackFailed(false);
     if (!playingSongId) return;
@@ -495,7 +492,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
   const next = index >= 0 ? items?.[index + 1] : undefined;
 
   const openSong = (item: RankingItem) => (
-    <Link to={meetingSongRoute(item.songId)} className="host-meeting-song">
+    <Link to={meetingSongRoute(item.songId)} className="host-meeting-song" onClick={() => markManualSelection(item.songId)}>
       <MeetingArtistPortrait song={item} findChart={findChart} />
       <span className="host-meeting-song-name">
         <strong>{item.title}</strong>
@@ -599,6 +596,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
   const move = (direction: -1 | 1) => {
     const adjacent = direction === -1 ? previous : next;
     if (!adjacent || window.location.hash !== href(route)) return false;
+    markManualSelection(adjacent.songId);
     navigate(meetingSongRoute(adjacent.songId));
     return true;
   };
@@ -632,7 +630,7 @@ function MeetingContent({ meeting, onEnded, route, findChart, resolvePreferredVe
       </div>
     </section>
   );
-  return <RankedChart key={song.songId} song={song} versionUrl={selection.versionUrl}
+  return <RankedChart key={song.songId} song={song} chooserNames={voters?.get(song.songId)} versionUrl={selection.versionUrl}
     findChart={findChart} resolvePreferredVersion={resolvePreferredVersion} viewer={viewer} onMove={move} rankingDetails={rankingDetails} sendTranspose={sendTranspose} />;
 }
 
@@ -663,8 +661,9 @@ function MeetingArtistPortrait({ song, findChart }: { song: RankingItem; findCha
   );
 }
 
-function RankedChart({ song, versionUrl, findChart, resolvePreferredVersion, viewer, onMove, rankingDetails, sendTranspose }: {
+function RankedChart({ song, chooserNames, versionUrl, findChart, resolvePreferredVersion, viewer, onMove, rankingDetails, sendTranspose }: {
   song: RankingItem;
+  chooserNames?: string[];
   versionUrl?: string;
   findChart: FindChart;
   resolvePreferredVersion?: ResolvePreferredVersion;
@@ -721,5 +720,7 @@ function RankedChart({ song, versionUrl, findChart, resolvePreferredVersion, vie
   return <SearchResultPage {...viewer} key={contentUrl} contentUrl={contentUrl} result={chart.row} ready
     backRoute={ROUTES.meeting} backLabel="← Voltar ao ranking" onBackToResults={() => navigate(ROUTES.meeting)}
     versionRoute={(url) => meetingSongRoute(song.songId, url)}
-    rankingDetails={rankingDetails} onReadingTranspose={versionUrl || contentUrl !== chart.row.url ? undefined : onReadingTranspose} onMoveBetweenResults={onMove} />;
+    rankingDetails={rankingDetails}
+    readingOverlay={chooserNames?.length ? <ReadingChoosers names={chooserNames} /> : undefined}
+    onReadingTranspose={versionUrl || contentUrl !== chart.row.url ? undefined : onReadingTranspose} onMoveBetweenResults={onMove} />;
 }

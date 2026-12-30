@@ -1,4 +1,10 @@
 export const REPERTORIO_ORIGIN_KEY = 'peekmosaic:repertorio-origin:v1';
+export const REPERTORIO_TOKEN_KEY = 'peekmosaic:repertorio-token:v1';
+export const REPERTORIO_AUTH_EVENT = 'peekmosaic:repertorio-auth-change';
+
+function notifyRepertorioAuthorizationChange() {
+  window.dispatchEvent(new Event(REPERTORIO_AUTH_EVENT));
+}
 
 export interface FeaturedMeeting {
   inviteUrl?: string;
@@ -32,6 +38,29 @@ export interface RankingItem {
   points: number;
 }
 
+export interface LyricsRecoveryReservation {
+  requestId: string;
+  revision: string;
+  generation: number;
+  reservationToken: string;
+  attempt: number;
+  baseRevision: string | null;
+  leaseExpiresAt: string;
+  round: number;
+  automaticInitial: boolean;
+  song: { songId: string; title: string; artistName: string | null };
+}
+
+export type LyricsRecoveryCompletion = {
+  requestId: string;
+  revision: string;
+  generation: number;
+  reservationToken: string;
+} & ({ outcome: 'retry' | 'absent' | 'ambiguous' | 'too_large' } | {
+  outcome: 'ready'; source: { url: string; version: string; checksum: string };
+  lyrics: string; chartRecord: Record<string, unknown> & { text: string }; transpose?: number;
+});
+
 export function normalizeRepertorioOrigin(value: string): string {
   const url = new URL(value.trim());
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -59,22 +88,21 @@ export function readRepertorioOrigin(): string {
 
 export const INVITE_KEY = 'peekmosaic:repertorio-invite:v1';
 export const RANKING_KEY = 'peekmosaic:repertorio-ranking:v1';
-const TOKEN_KEY = 'peekmosaic:repertorio-token:v1';
-
 export function disconnectRepertorio() {
-  window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(REPERTORIO_TOKEN_KEY);
   window.localStorage.removeItem(INVITE_KEY);
   window.localStorage.removeItem(RANKING_KEY);
-  window.sessionStorage.removeItem(TOKEN_KEY);
+  window.sessionStorage.removeItem(REPERTORIO_TOKEN_KEY);
   window.localStorage.removeItem(REPERTORIO_ORIGIN_KEY);
+  notifyRepertorioAuthorizationChange();
 }
 
 export function readRepertorioToken(origin: string): string {
   if (!origin) return '';
   let token = '';
   try {
-    const persistent = window.localStorage.getItem(TOKEN_KEY);
-    const saved = JSON.parse(persistent ?? window.sessionStorage.getItem(TOKEN_KEY) ?? 'null');
+    const persistent = window.localStorage.getItem(REPERTORIO_TOKEN_KEY);
+    const saved = JSON.parse(persistent ?? window.sessionStorage.getItem(REPERTORIO_TOKEN_KEY) ?? 'null');
     if (saved?.origin === origin && origin === readRepertorioOrigin()) {
       token = saved.token;
       if (!persistent && token) saveRepertorioOrigin(origin, token);
@@ -89,6 +117,68 @@ export function integrationOptions(origin: string, signal?: AbortSignal): Reques
     cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   };
+}
+
+function validUuid(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function recoveryPostOptions(origin: string, signal: AbortSignal | undefined, body: unknown): RequestInit {
+  const timeout = AbortSignal.timeout(15000);
+  const options = integrationOptions(origin, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  return { ...options, method: 'POST', headers: { ...options.headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body) };
+}
+
+function responseError(response: Response, payload: any): never {
+  if (response.status === 401 || payload?.error?.code === 'INVALID_TOKEN') throw new InvalidTokenError('Token inválido.');
+  throw new Error(typeof payload?.error?.code === 'string' ? payload.error.code : `HTTP_${response.status}`);
+}
+
+export async function reserveLyricsRecovery(apiUrl: string, signal?: AbortSignal): Promise<LyricsRecoveryReservation | null> {
+  const url = new URL(apiUrl);
+  if (url.origin !== readRepertorioOrigin() || !readRepertorioToken(url.origin)) throw new InvalidTokenError('Token inválido.');
+  const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/lyrics/claim`, recoveryPostOptions(url.origin, signal, {}));
+  const payload: any = await response.json().catch(() => null);
+  if (!response.ok) responseError(response, payload);
+  if (payload?.request === null) return null;
+  const request = payload?.request;
+  if (!request || !validUuid(request.requestId) || request.revision !== request.requestId
+    || !validUuid(request.reservationToken) || !Number.isSafeInteger(request.generation)
+    || !Number.isSafeInteger(request.attempt)
+    || !Number.isSafeInteger(request.round) || typeof request.automaticInitial !== 'boolean'
+    || !request.song || !validUuid(request.song.songId) || typeof request.song.title !== 'string'
+    || !(request.song.artistName === null || typeof request.song.artistName === 'string')
+    || !(request.baseRevision === null || validUuid(request.baseRevision))
+    || typeof request.leaseExpiresAt !== 'string') throw new Error('Invalid recovery reservation response.');
+  return request as LyricsRecoveryReservation;
+}
+
+export async function completeLyricsRecovery(
+  apiUrl: string, completion: LyricsRecoveryCompletion, signal?: AbortSignal,
+): Promise<{ state: string }> {
+  const url = new URL(apiUrl);
+  if (url.origin !== readRepertorioOrigin() || !readRepertorioToken(url.origin)) throw new InvalidTokenError('Token inválido.');
+  const body = JSON.stringify(completion);
+  if (new TextEncoder().encode(body).byteLength > 2 * 1024 * 1024) throw new Error('PAYLOAD_TOO_LARGE');
+  const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/lyrics/complete`, recoveryPostOptions(url.origin, signal, completion));
+  const payload: any = await response.json().catch(() => null);
+  if (!response.ok) responseError(response, payload);
+  if (typeof payload?.state !== 'string') throw new Error('Invalid recovery completion response.');
+  return payload as { state: string };
+}
+
+export async function reopenLyricsRecovery(
+  apiUrl: string, songId: string, generation: number, signal?: AbortSignal,
+): Promise<{ state: string; generation?: number }> {
+  const url = new URL(apiUrl);
+  if (url.origin !== readRepertorioOrigin() || !readRepertorioToken(url.origin)) throw new InvalidTokenError('Token inválido.');
+  const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/lyrics/catalog-changed`,
+    recoveryPostOptions(url.origin, signal, { songId, generation }));
+  const payload: any = await response.json().catch(() => null);
+  if (!response.ok) responseError(response, payload);
+  if (typeof payload?.state !== 'string') throw new Error('Invalid recovery catalog response.');
+  return payload as { state: string; generation?: number };
 }
 
 function checkedOrigin(value: string, token: string): string {
@@ -114,9 +204,10 @@ export function saveRepertorioOrigin(value: string, token: string): string {
     window.localStorage.removeItem(INVITE_KEY);
     window.localStorage.removeItem(RANKING_KEY);
   }
-  window.sessionStorage.removeItem(TOKEN_KEY);
-  window.localStorage.setItem(TOKEN_KEY, JSON.stringify({ origin, token }));
+  window.sessionStorage.removeItem(REPERTORIO_TOKEN_KEY);
+  window.localStorage.setItem(REPERTORIO_TOKEN_KEY, JSON.stringify({ origin, token }));
   window.localStorage.setItem(REPERTORIO_ORIGIN_KEY, origin);
+  notifyRepertorioAuthorizationChange();
   return origin;
 }
 

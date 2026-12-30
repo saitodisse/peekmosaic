@@ -42,6 +42,7 @@ interface SearchResultPageProps {
   backRoute?: string;
   backLabel?: string;
   rankingDetails?: ReactNode;
+  readingOverlay?: ReactNode;
   versionRoute?: (url: string) => string;
   onBackToResults?: () => void;
   fromFavorites?: boolean;
@@ -124,7 +125,7 @@ function navigateChartVersion(route: string, keepVersionsOpen: boolean) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, rankingDetails, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, onReadingTranspose, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
+export function SearchResultPage({ contentUrl, result, ready, viewProvider, viewAddon, editorProvider, editRequested = false, onEditChange, onBackToResults, backRoute, backLabel, rankingDetails, readingOverlay, versionRoute, fromFavorites = false, onArtistSearch, onMoveBetweenResults, onReadingTranspose, fetchResource = fetch, fetchLocalResource }: SearchResultPageProps) {
   const [details, setDetails] = useState<SearchResultDetails | null>(null);
   const [originalText, setOriginalText] = useState<string | null | undefined>(undefined);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
@@ -564,6 +565,8 @@ export function SearchResultPage({ contentUrl, result, ready, viewProvider, view
       lang={language}
       dir={direction}
     >
+      {readingOverlay && renderedView && !loading && !error && <aside className="host-reading-chooser-overlay"
+        aria-label="Escolhas da música no encontro">{readingOverlay}</aside>}
       {readingStatusTarget && showReadingHeader && createPortal(
         <div className="host-reading-status" aria-label="Reading settings">
           <div className="host-reading-status-identity">

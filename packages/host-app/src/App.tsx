@@ -14,11 +14,14 @@ import { AddonManager } from './components/AddonManager';
 import { BrandAudioSettings } from './components/BrandAudioSettings';
 import { RepertorioSettings } from './components/RepertorioSettings';
 import { MeetingInvite, useMeetingInvite } from './components/MeetingInvite';
-import { InvalidTokenError, lastRankingLink, RANKING_KEY, fetchFeaturedMeeting, fetchFullRanking, integrationOptions, readRepertorioOrigin, type FeaturedMeeting } from './repertorio-integration';
+import { InvalidTokenError, lastRankingLink, RANKING_KEY, completeLyricsRecovery, fetchFeaturedMeeting,
+  fetchFullRanking, integrationOptions, readRepertorioOrigin, reopenLyricsRecovery, reserveLyricsRecovery,
+  type FeaturedMeeting } from './repertorio-integration';
 import { readBrandAudio, saveBrandAudio, type BrandAudioConfig } from './brand-audio';
 import { AddonDetailPanel } from './components/AddonDetailPanel';
 import { MeetingRankingPage } from './components/MeetingRankingPage';
 import { findMeetingChart } from './meeting-chart';
+import { collectReservedMeetingLyrics } from './meeting-lyrics';
 import { CHART_DRAFTS_SERVICE, preferredChartVersion, type ChartDraftLookup } from './preferred-chart-version';
 import { SearchResultPage } from './components/SearchResultPage';
 import { CONTENT_VIEW_SERVICE, type ContentViewProvider } from './content-view';
@@ -387,6 +390,7 @@ export function App({ importAddonModule }: AppProps = {}) {
   const loadedListKeyRef = useRef<string | null>(null);
   const [resultToFocus, setResultToFocus] = useState<string | null>(null);
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const searchPagesRef = useRef(new Map<string, Map<number, SearchCollection>>());
   /** Pages of the catalogue listing, used while the search field is empty. */
   const browsePagesRef = useRef(new Map<string, Map<number, SearchCollection>>());
@@ -438,9 +442,9 @@ export function App({ importAddonModule }: AppProps = {}) {
     : undefined;
   const findRankedChart = useCallback(async (song: Parameters<typeof findMeetingChart>[0], signal: AbortSignal) => {
     if (!installationsReady) return null;
-    const client = createFetchSearchClient((input, init) => fetchResource(input, { ...init, signal }));
+    const client = createFetchSearchClient((input, init) => fetchLocalResource(input, { ...init, signal }));
     return findMeetingChart(song, addons, disabledAddonUrls, client, searchLanguages, signal);
-  }, [addons, disabledAddonUrls, fetchResource, installationsReady, searchLanguages]);
+  }, [addons, disabledAddonUrls, fetchLocalResource, installationsReady, searchLanguages]);
   const fromFavorites = isFavoriteResultRoute(route);
 
   useEffect(() => {
@@ -725,10 +729,11 @@ export function App({ importAddonModule }: AppProps = {}) {
     browsePagesRef.current.clear();
   }, [addons, disabledAddonUrls, searchLanguages, searchLimits]);
 
-  const refreshResources = useCallback(() => {
+  const refreshResources = useCallback((catalogChanged = false) => {
     searchPagesRef.current = new Map();
     browsePagesRef.current = new Map();
     setSearchRefreshKey((key) => key + 1);
+    if (catalogChanged) setCatalogRevision((revision) => revision + 1);
   }, []);
 
   const [artistRoster, setArtistRoster] = useState<{ url: string; names: string; failed?: boolean }>();
@@ -1067,7 +1072,7 @@ export function App({ importAddonModule }: AppProps = {}) {
       setAcceptedContractFingerprints(({ [oldUrl]: _previous, ...current }) => ({ ...current, [manifestUrl]: contractFingerprint }));
       setSearchLimits(({ [oldUrl]: limit, ...current }) => limit === undefined ? current : { ...current, [manifestUrl]: limit });
       setSearchLanguages(({ [oldUrl]: language, ...current }) => language === undefined ? current : { ...current, [manifestUrl]: language });
-      refreshResources();
+      refreshResources(true);
 
       if (!wasDisabled) {
         const changedServices = new Set([...previous.services, ...upgraded.services]);
@@ -1233,8 +1238,108 @@ export function App({ importAddonModule }: AppProps = {}) {
   const searchResultContentUrl = resultUrlFromRoute(route);
   const resolvingPreferredVersion = isPreferredResultRoute(route) && searchResultContentUrl !== null;
   const drafts = registry.get<ChartDraftLookup>(CHART_DRAFTS_SERVICE);
+  const terminalRecoveryRef = useRef(new Map<string, { generation: number; catalogRevision: number }>());
   const resolvePreferredVersion = useCallback(async (url: string, signal: AbortSignal) =>
     await preferredChartVersion(url, fetchResource, drafts, signal).catch(() => undefined) ?? url, [drafts, fetchResource]);
+
+  useEffect(() => {
+    if (!featuredMeeting || !connectedOrigin || !installationsReady || resetting || !fetchLocalResource) return;
+    const controller = new AbortController();
+    let cycle: AbortController | undefined;
+    let timer: number | undefined;
+    let stopped = false;
+    let busy = false;
+    let failures = 0;
+    const apiUrl = featuredMeeting.rankingApiUrl;
+    const schedule = (delay: number) => {
+      if (stopped || controller.signal.aborted || !navigator.onLine || document.hidden) return;
+      const jitter = delay <= 5000 ? 0.95 + Math.random() * 0.1 : 0.9 + Math.random() * 0.2;
+      timer = window.setTimeout(() => void run(), Math.round(delay * jitter));
+    };
+    const run = async () => {
+      if (stopped || busy || controller.signal.aborted || !navigator.onLine || document.hidden) return;
+      busy = true;
+      try {
+        for (const [songId, terminal] of terminalRecoveryRef.current) {
+          if (terminal.catalogRevision >= catalogRevision) continue;
+          const reopened = await reopenLyricsRecovery(apiUrl, songId, terminal.generation, controller.signal);
+          if (reopened.state === 'pending' || reopened.state === 'reserved') {
+            terminalRecoveryRef.current.delete(songId);
+          } else if (['absent', 'ambiguous', 'too_large', 'failed'].includes(reopened.state)) {
+            terminalRecoveryRef.current.set(songId, { generation: reopened.generation ?? terminal.generation,
+              catalogRevision });
+          } else {
+            terminalRecoveryRef.current.delete(songId);
+          }
+        }
+        const reservation = await reserveLyricsRecovery(apiUrl, controller.signal);
+        failures = 0;
+        if (!reservation) {
+          schedule(4000);
+          return;
+        }
+        cycle = new AbortController();
+        let completion;
+        try {
+          completion = await collectReservedMeetingLyrics(reservation, findRankedChart, fetchLocalResource,
+            AbortSignal.any([controller.signal, cycle.signal, AbortSignal.timeout(15000)]),
+            contentViewProvider?.readingDetails
+              ? async (url) => (await contentViewProvider.readingDetails?.({ url }))?.transposeNumber
+              : undefined, drafts);
+        } catch {
+          completion = { requestId: reservation.requestId, revision: reservation.revision,
+            generation: reservation.generation, reservationToken: reservation.reservationToken, outcome: 'retry' as const };
+        }
+        if (controller.signal.aborted || stopped) return;
+        const result = await completeLyricsRecovery(apiUrl, completion, controller.signal);
+        if (['absent', 'ambiguous', 'too_large', 'failed'].includes(result.state)) {
+          terminalRecoveryRef.current.set(reservation.song.songId, { generation: reservation.generation, catalogRevision });
+        } else if (result.state === 'complete' || result.state === 'stale') {
+          terminalRecoveryRef.current.delete(reservation.song.songId);
+        }
+        if (completion.outcome === 'retry' && result.state === 'pending' && reservation.attempt < 3) {
+          schedule(reservation.attempt === 1 ? 5000 : 15000);
+        } else {
+          schedule(4000);
+        }
+      } catch (error) {
+        if (controller.signal.aborted || stopped) return;
+        if (error instanceof InvalidTokenError) {
+          stopped = true;
+          return;
+        }
+        if (!navigator.onLine) return;
+        failures++;
+        if (failures >= 3) {
+          stopped = true;
+          return;
+        }
+        schedule(failures === 1 ? 5000 : 15000);
+      } finally {
+        cycle = undefined;
+        busy = false;
+      }
+    };
+    const resume = () => { if (!document.hidden && navigator.onLine) { window.clearTimeout(timer); void run(); } };
+    const pause = () => { window.clearTimeout(timer); cycle?.abort(); };
+    const onVisibility = () => document.hidden ? pause() : resume();
+    window.addEventListener('online', resume);
+    window.addEventListener('offline', pause);
+    window.addEventListener('focus', resume);
+    document.addEventListener('visibilitychange', onVisibility);
+    void run();
+    return () => {
+      stopped = true;
+      controller.abort();
+      cycle?.abort();
+      window.clearTimeout(timer);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('offline', pause);
+      window.removeEventListener('focus', resume);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [connectedOrigin, contentViewProvider, drafts, featuredMeeting, fetchLocalResource,
+    findRankedChart, installationsReady, resetting, catalogRevision]);
 
   useEffect(() => {
     if (!installationsReady || !resolvingPreferredVersion || !searchResultContentUrl) return;
@@ -1428,7 +1533,7 @@ export function App({ importAddonModule }: AppProps = {}) {
             <h1 id="host-settings-title">Configurações</h1>
             <AddonManager
               addons={addons}
-              onResourcesChanged={refreshResources}
+              onResourcesChanged={() => refreshResources(true)}
               disabledAddonUrls={disabledAddonUrls}
               pendingContractUrls={pendingContractUrls}
               searchLimits={searchLimits}

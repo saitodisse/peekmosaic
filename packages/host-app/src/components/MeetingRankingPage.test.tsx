@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { webcrypto } from 'node:crypto';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -159,6 +160,7 @@ it('shows the Repertório portrait and recovers a broken photo from the chart ca
 });
 
 it('shows voters on demand, navigates adjacent songs in both directions', async () => {
+  vi.stubGlobal('crypto', webcrypto);
   const meeting = { id: 'skip', name: 'Encontro', rankingUrl: 'https://example.org/r/skip',
     rankingApiUrl: 'https://example.org/ranking/skip', items: [] };
   const songs = ['first', 'middle', 'last'].map((songId, index) => ({
@@ -216,6 +218,7 @@ it('shows voters on demand, navigates adjacent songs in both directions', async 
     await act(async () => deliver(bridge.origin, null));
     expect(container.querySelector('.host-meeting-votes')).toBeNull();
     await act(async () => deliver(bridge.origin, popup));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)); });
     expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
     expect(rows()[0]?.textContent).not.toMatch(/Vetaram|Rui/);
     expect(popup.postMessage).toHaveBeenCalledWith({
@@ -238,8 +241,7 @@ it('shows voters on demand, navigates adjacent songs in both directions', async 
     expect(location.hash).toBe('#/meeting/middle');
 
     await show('/meeting', 'restored');
-    expect(rows()[0]?.querySelector('.host-meeting-votes dd')?.textContent).toBe('Lia');
-    expect(rows()[0]?.textContent).not.toMatch(/Vetaram|Rui/);
+    expect(rows()[0]?.querySelector('.host-meeting-voter-unavailable')?.textContent).toBe('Consulta administrativa necessária.');
     expect(open).toHaveBeenCalledTimes(1);
   } finally {
     await act(async () => root.unmount());
@@ -251,7 +253,7 @@ it('shows voters on demand, navigates adjacent songs in both directions', async 
   }
 });
 
-it('syncs votes and all charts once per live change, missing charts first', async () => {
+it('keeps live votes and playback writes separate from global queued chart recovery', async () => {
   const origin = 'http://localhost:5290';
   const token = 't'.repeat(40);
   const meeting = { id: 'm', name: 'Teste', rankingUrl: origin + '/r/123456789012345678901234',
@@ -274,11 +276,8 @@ it('syncs votes and all charts once per live change, missing charts first', asyn
       findChart={async () => ({ url: origin + '/chart/test/content.txt' } as SearchResultRow)}
       viewer={{ fetchLocalResource: async url => Response.json(String(url) === localChartRecordUrl
         ? chartRecord : { playableVersion: { label: 'Principal' }, localChartRecordUrl }) }} />));
-    const posts = remote.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(posts).toHaveLength(2);
-    expect(posts[0][0]).toBe(meeting.rankingApiUrl + '/lyrics');
-    expect(new Headers(posts[0][1]?.headers).get('Authorization')).toBe('Bearer ' + token);
-    expect(JSON.parse(String(posts[0][1]?.body)).items).toMatchObject([{ songId: '0', chartRecord }]);
+    const chartPosts = () => remote.mock.calls.filter(([url]) => String(url).endsWith('/lyrics'));
+    expect(chartPosts()).toHaveLength(0);
     const notify = (revision: number, id = 'a') => act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
         source: container.querySelector('iframe')!.contentWindow, origin,
@@ -289,10 +288,10 @@ it('syncs votes and all charts once per live change, missing charts first', asyn
     items[0].contributions[0].name = 'Maria';
     await notify(2);
     await notify(2);
-    expect(remote.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(4);
-    expect(localStorage.getItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl)).toContain('Maria');
+    expect(chartPosts()).toHaveLength(0);
+    expect(localStorage.getItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl)).toBeNull();
     await notify(2, 'b');
-    expect(remote.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(6);
+    expect(chartPosts()).toHaveLength(0);
     const controls = container.querySelectorAll<HTMLButtonElement>('.host-meeting-live-actions button');
     for (const button of controls) await act(async () => button.click());
     const commands = remote.mock.calls.filter(([url]) => url === meeting.rankingApiUrl + '/live');
@@ -324,6 +323,192 @@ it('syncs votes and all charts once per live change, missing charts first', asyn
     await act(async () => root.unmount());
     localStorage.removeItem('peekmosaic:repertorio-origin:v1');
     localStorage.removeItem('peekmosaic:repertorio-token:v1');
+    vi.unstubAllGlobals();
+  }
+});
+
+it('shows authenticated chooser names in the reader outside the Ranking tab and ignores the old cache', async () => {
+  const origin = 'http://localhost:5290';
+  const token = 'x'.repeat(40);
+  const meeting = { id: 'm', name: 'Encontro', rankingUrl: origin + '/r/123456789012345678901234',
+    rankingApiUrl: origin + '/api/v1/integration/rankings/test', items: [] };
+  const ranking = [{ position: 1, songId: 'first', title: 'Primeira', artist: null, votes: 2, vetoes: 0, points: 6,
+    contributions: [{ name: 'Ana', choice: 'vote' }, { name: 'Ana', choice: 'vote' }, { name: 'Bia', choice: 'like' }] },
+  { position: 2, songId: 'second', title: 'Segunda', artist: null, votes: 1, vetoes: 0, points: 3,
+    contributions: [{ name: 'João'.repeat(10), choice: 'vote' }] }];
+  const remote = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ items: ranking, nextCursor: null }));
+  const container = document.body.appendChild(document.createElement('div'));
+  const readingStatus = document.body.appendChild(document.createElement('div'));
+  readingStatus.id = 'host-reading-status';
+  const root = createRoot(container);
+  const originalUrl = window.location.href;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', remote);
+  localStorage.setItem('peekmosaic:repertorio-origin:v1', origin);
+  localStorage.setItem('peekmosaic:repertorio-token:v1', JSON.stringify({ origin, token }));
+  localStorage.setItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl,
+    JSON.stringify({ first: [{ name: 'Nome antigo', choice: 'vote' }] }));
+  const findChart = async (song: Pick<RankingItem, 'songId' | 'title'>) => ({
+    key: song.songId, id: song.songId, name: song.title, type: 'chart', sourceAddonId: 'catalogue',
+    sourceAddonName: 'Catálogo', sourceManifestUrl: 'https://example.org/manifest.json',
+    url: `https://example.org/chart/${song.songId}/content.txt`, description: '',
+  } as SearchResultRow);
+  const fetchResource = async () => Response.json({ title: 'Cifra', type: 'chart', content: { text: 'C G' }, contentVersions: [] });
+  const viewProvider = { render: vi.fn(() => ({ html: '<pre>C G</pre>', title: 'Canção' })) };
+  const previousScrollIntoView = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const show = async (route: string) => {
+    window.history.replaceState(null, '', '/#' + route);
+    await act(async () => {
+      root.render(<MeetingRankingPage meeting={meeting} route={route} findChart={findChart} viewer={{ fetchResource, viewProvider }} />);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+  };
+  try {
+    await show('/meeting/first');
+    const overlay = container.querySelector('.host-reading-chooser-overlay');
+    expect(overlay?.textContent).toContain('Escolha de: Ana, Ana');
+    expect(overlay?.textContent).not.toContain('Bia');
+    expect(overlay?.textContent).not.toContain('Nome antigo');
+    expect(container.querySelector('.host-reading-sidebar [role="tab"][aria-selected="true"]')?.textContent).toBe('Geral');
+    expect(new URL(String(remote.mock.calls[0]?.[0])).searchParams.get('contributions')).toBe('1');
+    expect(new Headers(remote.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe('Bearer ' + token);
+
+    await show(meetingSongRoute('first', 'https://example.org/chart/first/alternate/content.txt'));
+    expect(container.querySelector('.host-reading-chooser-overlay')?.textContent).toContain('Escolha de: Ana, Ana');
+
+    await show('/meeting/second');
+    expect(container.querySelector('.host-reading-chooser-overlay')?.textContent).toContain('João'.repeat(10));
+    expect(container.querySelector('.host-reading-chooser-overlay')?.textContent).not.toContain('Ana');
+    expect(container.querySelector<HTMLDetailsElement>('.host-reading-chooser-overlay details')?.open).toBe(false);
+
+    localStorage.removeItem('peekmosaic:repertorio-token:v1');
+    await act(async () => {
+      window.dispatchEvent(new Event('peekmosaic:repertorio-auth-change'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(container.querySelector('.host-reading-chooser-overlay')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    readingStatus.remove();
+    window.history.replaceState(null, '', originalUrl);
+    localStorage.removeItem('peekmosaic:repertorio-origin:v1');
+    localStorage.removeItem('peekmosaic:repertorio-token:v1');
+    localStorage.removeItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl);
+    HTMLElement.prototype.scrollIntoView = previousScrollIntoView;
+    vi.unstubAllGlobals();
+  }
+});
+
+it('does not display cached chooser names without an integration token', async () => {
+  const origin = 'http://localhost:5290';
+  const meeting = { id: 'm', name: 'Encontro', rankingUrl: origin + '/r/123456789012345678901234',
+    rankingApiUrl: origin + '/api/v1/integration/rankings/test', items: [] };
+  const remote = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ items: [{ position: 1, songId: 'first', title: 'Primeira',
+    artist: null, votes: 1, vetoes: 0, points: 3 }], nextCursor: null }));
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const originalUrl = window.location.href;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', remote);
+  localStorage.setItem('peekmosaic:meeting-voters', 'show');
+  localStorage.setItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl,
+    JSON.stringify({ first: [{ name: 'Nome sem autorização', choice: 'vote' }] }));
+  try {
+    window.history.replaceState(null, '', '/#/meeting');
+    await act(async () => root.render(<MeetingRankingPage meeting={meeting} route="/meeting" findChart={async () => null} viewer={{}} />));
+    expect(container.textContent).not.toContain('Nome sem autorização');
+    expect(container.querySelector('.host-meeting-voter-unavailable')?.textContent).toBe('Consulta administrativa necessária.');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', originalUrl);
+    localStorage.removeItem('peekmosaic:meeting-contributions:v1:' + meeting.rankingApiUrl);
+    localStorage.removeItem('peekmosaic:meeting-voters');
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps a manually selected song for 120 seconds when a live message arrives late', async () => {
+  const origin = 'https://example.org';
+  const manualSong = '11111111-1111-4111-8111-111111111111';
+  const liveWinner = '22222222-2222-4222-8222-222222222222';
+  const meeting = { id: 'm', name: 'Encontro', rankingUrl: origin + '/r/123456789012345678901234',
+    rankingApiUrl: origin + '/api/v1/integration/rankings/test', items: [] };
+  const remote = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ items: [
+    { position: 1, songId: manualSong, title: 'Manual', artist: null, votes: 1, vetoes: 0, points: 3 },
+    { position: 2, songId: liveWinner, title: 'Ao vivo', artist: null, votes: 1, vetoes: 0, points: 3 },
+  ], nextCursor: null }));
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const originalUrl = window.location.href;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', remote);
+  sessionStorage.clear();
+  try {
+    const route = meetingSongRoute(manualSong);
+    window.history.replaceState(null, '', '/#' + route);
+    await act(async () => root.render(<MeetingRankingPage meeting={meeting} route={route} findChart={async () => null} viewer={{}} />));
+    const frame = container.querySelector('iframe')!;
+    await act(async () => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow, origin,
+      data: { type: 'repertorio-live', id: 'poll', winner: liveWinner, playedAt: Date.now() - 1000, now: Date.now(), round: 1, revision: 1 },
+    })));
+    expect(window.location.hash).toBe('#' + route);
+    expect(sessionStorage.getItem('played:poll')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', originalUrl);
+    vi.unstubAllGlobals();
+  }
+});
+
+it('ignores a ranking response that finishes after a newer revision', async () => {
+  const origin = 'http://localhost:5290';
+  const token = 'r'.repeat(40);
+  const meeting = { id: 'm', name: 'Encontro', rankingUrl: origin + '/r/123456789012345678901234',
+    rankingApiUrl: origin + '/api/v1/integration/rankings/test', items: [] };
+  let resolveOld!: (response: Response) => void;
+  let requestCount = 0;
+  const remote = vi.fn((_url: RequestInfo | URL, _init?: RequestInit) => {
+    requestCount++;
+    if (requestCount === 1) return new Promise<Response>(resolve => { resolveOld = resolve; });
+    return Promise.resolve(Response.json({ items: [{ position: 1, songId: 'song', title: 'Canção', artist: null,
+      votes: 2, vetoes: 0, points: 6, contributions: [{ name: 'Atual', choice: 'vote' }] }], nextCursor: null }));
+  });
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const originalUrl = window.location.href;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', remote);
+  localStorage.setItem('peekmosaic:repertorio-origin:v1', origin);
+  localStorage.setItem('peekmosaic:repertorio-token:v1', JSON.stringify({ origin, token }));
+  localStorage.setItem('peekmosaic:meeting-voters', 'show');
+  try {
+    window.history.replaceState(null, '', '/#/meeting');
+    await act(async () => root.render(<MeetingRankingPage meeting={meeting} route="/meeting" findChart={async () => null} viewer={{}} />));
+    const frame = container.querySelector('iframe')!;
+    const notify = async (revision: number) => act(async () => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow, origin,
+      data: { type: 'repertorio-live', revision, id: 'poll', round: 1, active: false },
+    })));
+    await notify(1);
+    await notify(2);
+    expect(requestCount).toBe(2);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(container.querySelector('.host-meeting-votes dd')?.textContent).toBe('Atual');
+    await act(async () => resolveOld(Response.json({ items: [{ position: 1, songId: 'song', title: 'Canção', artist: null,
+      votes: 1, vetoes: 0, points: 3, contributions: [{ name: 'Antigo', choice: 'vote' }] }], nextCursor: null })));
+    expect(container.querySelector('.host-meeting-votes dd')?.textContent).toBe('Atual');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', originalUrl);
+    localStorage.removeItem('peekmosaic:repertorio-origin:v1');
+    localStorage.removeItem('peekmosaic:repertorio-token:v1');
+    localStorage.removeItem('peekmosaic:meeting-voters');
     vi.unstubAllGlobals();
   }
 });

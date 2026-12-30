@@ -4,6 +4,10 @@ This file describes, in reverse order, how the project evolved. The quick read s
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.52.0] - 2026-12-29
+
+- Recupera automaticamente letras e cifras ausentes nos leitores do Repertório usando o catálogo local e aplica o resultado sem recarregar a página.
+
 ## [1.51.0] - 2026-12-26
 
 - A tabela do encontro permite excluir uma música para todos após confirmação administrativa. A navegação segue o ranking completo, sem músicas desabilitadas localmente.

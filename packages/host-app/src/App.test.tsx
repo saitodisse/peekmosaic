@@ -214,6 +214,56 @@ describe('App add-on bootstrap', () => {
     }
   });
 
+  it('processes Repertório recovery requests globally while the catalogue home is open', async () => {
+    const origin = 'http://localhost:5290';
+    const token = 'g'.repeat(40);
+    const readCode = '123456789012345678901234';
+    const requestId = '37d7d48b-1e14-4121-8704-cc8f0bd964e2';
+    const reservationToken = '1cb17dca-599b-43b8-a24e-8dab2b34a009';
+    const fixtures = createFixtures([]);
+    const importAddonModule = vi.fn(async (url: string) => fixtures.modules.get(url)!);
+    localStorage.setItem('peekmosaic:repertorio-token:v1', JSON.stringify({ origin, token }));
+    localStorage.setItem(INSTALLATIONS_STORAGE_KEY, JSON.stringify({
+      manifestUrls: [viewerUrl], disabledManifestUrls: [],
+      acceptedContractFingerprints: { [viewerUrl]: getInteractionContractFingerprint(fixtures.viewer.contract) },
+    }));
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url === viewerUrl) return Response.json(fixtures.viewer);
+      if (url.endsWith('/api/v1/integration/featured-meeting')) return Response.json({ meeting: {
+        id: 'meeting', name: 'Encontro', rankingUrl: `${origin}/r/${readCode}`,
+        rankingApiUrl: `${origin}/api/v1/integration/rankings/${readCode}`,
+      } });
+      if (url.includes(`/api/v1/integration/rankings/${readCode}?`)) return Response.json({ items: [], nextCursor: null });
+      if (url.endsWith('/lyrics/claim')) return Response.json({ request: {
+        requestId, revision: requestId, generation: 1, reservationToken, attempt: 1,
+        leaseExpiresAt: '2027-01-01T00:00:45.000Z', baseRevision: null, round: 1, automaticInitial: true,
+        song: { songId: '6ab0d14b-d88e-4cc7-b2e9-3c4f4140d0a5', title: 'Canção', artistName: 'Artista' },
+      } });
+      if (url.endsWith('/lyrics/complete')) return Response.json({ state: 'absent' });
+      if (url.endsWith('/api/v1/integration/backup')) return Response.json([]);
+      return new Response(null, { status: 404 });
+    }));
+    window.history.replaceState(null, '', '/');
+    try {
+      await act(async () => root.render(<NuqsAdapter><App importAddonModule={importAddonModule} /></NuqsAdapter>));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+      expect(container.querySelector('.host-home-main')).toBeTruthy();
+      const claim = calls.find(({ url }) => url.endsWith('/lyrics/claim'));
+      const completion = calls.find(({ url }) => url.endsWith('/lyrics/complete'));
+      expect(claim?.url).toBe(`${origin}/api/v1/integration/rankings/${readCode}/lyrics/claim`);
+      expect(new Headers(claim?.init?.headers).get('Authorization')).toBe(`Bearer ${token}`);
+      expect(JSON.parse(String(completion?.init?.body))).toMatchObject({
+        requestId, revision: requestId, generation: 1, reservationToken, outcome: 'absent',
+      });
+    } finally {
+      localStorage.removeItem('peekmosaic:repertorio-token:v1');
+      localStorage.removeItem('peekmosaic:repertorio-origin:v1');
+    }
+  });
+
   it('filters catalogue songs by artists from all ranking pages before pagination', async () => {
     const origin = 'http://localhost:5290';
     const tokenKey = 'peekmosaic:repertorio-token:v1';

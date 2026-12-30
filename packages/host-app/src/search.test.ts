@@ -1,4 +1,4 @@
-import { findMeetingChart } from './meeting-chart';
+import { AmbiguousMeetingChartError, findMeetingChart } from './meeting-chart';
 import { describe, expect, it, vi } from 'vitest';
 import { defineAddonManifest } from '@addons-poc/protocol';
 import type { AddonInstance, TextAddonClientPort } from '@addons-poc/protocol';
@@ -452,4 +452,14 @@ it('resolves ranking entries by title and artist, including matches beyond the f
   }, [addon], [], client, {}, new AbortController().signal)).resolves.toMatchObject({ id: 'correct' });
   expect(client.search).toHaveBeenNthCalledWith(2, 'https://example.test/charts/', 'chart',
     'Água de Beber Tom Jobim', { limit: 10, cursor: 'second' });
+});
+
+it('refuses two distinct local charts that have the same ranking title and artist', async () => {
+  const addon = createAddon('https://example.test/charts/manifest.json', 'charts', 'chart');
+  const result = (id: string) => ({ id, name: 'Canção', type: 'chart', url: `https://example.test/${id}.txt`,
+    displayFields: [{ id: 'artist', label: 'Artista', value: 'Grupo' }] });
+  const client = { search: vi.fn().mockResolvedValue({ metas: [result('one'), result('two')] }) };
+  await expect(findMeetingChart({ songId: 'song', title: 'Canção', artistName: 'Grupo',
+    artist: { name: 'Grupo', imageUrl: null } },
+    [addon], [], client, {}, new AbortController().signal)).rejects.toBeInstanceOf(AmbiguousMeetingChartError);
 });

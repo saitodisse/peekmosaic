@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchFeaturedMeeting, fetchMeetingFromInvite, normalizeRepertorioOrigin, readRepertorioOrigin } from './repertorio-integration';
+import { completeLyricsRecovery, fetchFeaturedMeeting, fetchFullRanking, fetchMeetingFromInvite, normalizeRepertorioOrigin,
+  readRepertorioOrigin, reserveLyricsRecovery } from './repertorio-integration';
+import { chooserNamesBySong } from './integration-ranking';
 
 const origin = 'https://repertorio.example.org';
 
@@ -91,5 +93,78 @@ describe('Repertório integration', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(fetchFeaturedMeeting(origin)).rejects.toThrow('outra instância');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests chooser contributions with an Authorization header and never puts the token in the URL', async () => {
+    const token = 'a'.repeat(40);
+    const values = new Map<string, string>();
+    const local = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    };
+    vi.stubGlobal('window', { location: { hostname: 'www.peekmosaic.com' }, localStorage: local,
+      sessionStorage: { getItem: () => null, removeItem: () => undefined }, dispatchEvent: vi.fn() });
+    local.setItem('peekmosaic:repertorio-origin:v1', origin);
+    local.setItem('peekmosaic:repertorio-token:v1', JSON.stringify({ origin, token }));
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ items: [{
+      position: 1, songId: 'song', title: 'Canção', artist: null, votes: 2, vetoes: 0, points: 6,
+      contributions: [{ name: 'Ana', choice: 'vote' }, { name: 'Ana', choice: 'vote' }, { name: 'Bia', choice: 'like' }],
+    }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const rows = await fetchFullRanking(`${origin}/api/v1/integration/rankings/123456789012345678901234`, new AbortController().signal);
+      expect(rows[0]?.contributions).toHaveLength(3);
+      expect(String(fetchMock.mock.calls[0]?.[0])).toContain('contributions=1');
+      expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain(token);
+      expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(`Bearer ${token}`);
+    } finally {
+      local.removeItem('peekmosaic:repertorio-origin:v1');
+      local.removeItem('peekmosaic:repertorio-token:v1');
+    }
+  });
+
+  it('claims and completes one reserved recovery using the configured token and no content in URLs', async () => {
+    const token = 'k'.repeat(40);
+    const localStorage = new Map<string, string>([
+      ['peekmosaic:repertorio-origin:v1', origin],
+      ['peekmosaic:repertorio-token:v1', JSON.stringify({ origin, token })],
+    ]);
+    vi.stubGlobal('window', { location: { hostname: 'www.peekmosaic.com' },
+      localStorage: { getItem: (key: string) => localStorage.get(key) ?? null,
+        setItem: (key: string, value: string) => localStorage.set(key, value),
+        removeItem: (key: string) => localStorage.delete(key) },
+      sessionStorage: { getItem: () => null, removeItem: () => undefined }, dispatchEvent: vi.fn() });
+    const requestId = '37d7d48b-1e14-4121-8704-cc8f0bd964e2';
+    const reservationToken = '1cb17dca-599b-43b8-a24e-8dab2b34a009';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ request: { requestId, revision: requestId, generation: 2,
+        reservationToken, attempt: 1, leaseExpiresAt: '2027-01-01T00:00:45.000Z', baseRevision: null,
+        round: 3, automaticInitial: true, song: { songId: '6ab0d14b-d88e-4cc7-b2e9-3c4f4140d0a5',
+          title: 'Canção', artistName: 'Artista' } } }))
+      .mockResolvedValueOnce(Response.json({ state: 'complete' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const apiUrl = `${origin}/api/v1/integration/rankings/123456789012345678901234`;
+    const reservation = await reserveLyricsRecovery(apiUrl);
+    expect(reservation?.generation).toBe(2);
+    const result = await completeLyricsRecovery(apiUrl, { requestId, revision: requestId, generation: 2,
+      reservationToken, outcome: 'ready', source: { url: 'https://catalog.example/chart/content.json',
+        version: 'Principal:checksum', checksum: 'a'.repeat(64) }, lyrics: 'private verse', chartRecord: { text: 'private verse' } });
+    expect(result).toEqual({ state: 'complete' });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      apiUrl + '/lyrics/claim', apiUrl + '/lyrics/complete',
+    ]);
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain(token);
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('Authorization')).toBe(`Bearer ${token}`);
+  });
+
+  it('derives only vote names, sorts them in Portuguese, preserves homonyms, and suppresses unauthenticated names', () => {
+    const rows = [{ songId: 'song', contributions: [
+      { name: 'Bia', choice: 'vote' as const }, { name: 'Ana', choice: 'vote' as const },
+      { name: 'Ana', choice: 'vote' as const }, { name: 'Álvaro', choice: 'vote' as const },
+      { name: 'Zeca', choice: 'dislike' as const },
+    ] }];
+    expect(chooserNamesBySong(rows, true).get('song')).toEqual(['Álvaro', 'Ana', 'Ana', 'Bia']);
+    expect(chooserNamesBySong(rows, false).size).toBe(0);
   });
 });
